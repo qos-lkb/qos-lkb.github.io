@@ -1,0 +1,2611 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D 天球立體模型 | 3D Celestial Sphere</title>
+  <link rel="stylesheet" href="../css/sim-mathjax.css">
+
+  <!-- Google Fonts: Inter & Noto Sans TC -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Noto Sans TC', 'system-ui', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <!-- Three.js (r128) & OrbitControls via CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+  <!-- MathJax v3 Configuration & CDN -->
+  <script>
+    window.MathJax = {
+      tex: {
+        inlineMath: [['$', '$'], ['\\(', '\\)']],
+        displayMath: [['$$', '$$'], ['\\[', '\\]']],
+      },
+      svg: { fontCache: 'global' },
+      startup: {
+        typeset: false
+      }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+
+  <style>
+    /* Custom scrollbar for dark glassmorphism panels */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.4);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(100, 116, 139, 0.6);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(148, 163, 184, 0.8);
+    }
+
+    /* Custom range slider styling */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: rgba(51, 65, 85, 0.85);
+      height: 6px;
+      border-radius: 9999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 9999px;
+      background: #38bdf8;
+      border: 2px solid #e0f2fe;
+      cursor: pointer;
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.6);
+      transition: transform 0.15s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 16px;
+      height: 16px;
+      border-radius: 9999px;
+      background: #38bdf8;
+      border: 2px solid #e0f2fe;
+      cursor: pointer;
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.6);
+    }
+
+    canvas {
+      display: block;
+      outline: none;
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans overflow-hidden select-none w-screen h-screen relative">
+
+  <!-- Full-Screen 3D WebGL Container -->
+  <div id="canvas-container" class="absolute inset-0 w-full h-full z-0"></div>
+
+  <!-- Top Navigation / Header Bar -->
+  <header class="fixed top-0 left-0 right-0 z-20 pointer-events-none p-3 sm:p-4 flex flex-wrap items-center justify-between gap-2">
+    <!-- Brand Title -->
+    <div class="pointer-events-auto flex items-center gap-3 bg-slate-900/75 backdrop-blur-md border border-slate-700/60 px-3.5 py-2 rounded-2xl shadow-lg">
+      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center shadow-inner shrink-0">
+        <!-- Celestial Sphere SVG Icon -->
+        <svg class="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <circle cx="12" cy="12" r="9" />
+          <ellipse cx="12" cy="12" rx="9" ry="3.5" class="text-cyan-300" stroke="currentColor" />
+          <ellipse cx="12" cy="12" rx="9" ry="3.5" transform="rotate(-23.5 12 12)" class="text-amber-300" stroke="currentColor" />
+          <line x1="12" y1="1.5" x2="12" y2="22.5" stroke-dasharray="2 2" />
+        </svg>
+      </div>
+      <div class="leading-tight">
+        <div class="flex flex-wrap items-center gap-2">
+          <h1 id="ui-title" class="text-sm sm:text-base font-bold tracking-tight text-white">3D 天球立體模擬器</h1>
+          <span id="ui-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/40 font-semibold">高中天文</span>
+        </div>
+        <p id="ui-subtitle" class="text-[11px] sm:text-xs text-slate-400 hidden sm:block">黃道十二星座・日照晨昏線・行星地心投影</p>
+      </div>
+    </div>
+
+    <!-- Action Buttons (Right) -->
+    <div class="pointer-events-auto flex flex-wrap items-center justify-end gap-2 max-w-full">
+      <!-- Bilingual Toggle -->
+      <button type="button" id="btn-steps" class="px-3 py-2 rounded-xl bg-slate-900/80 hover:bg-slate-800/90 backdrop-blur-md border border-slate-700/70 text-xs sm:text-sm font-semibold text-slate-100 transition shadow-lg active:scale-95">
+        <span id="ui-btn-steps">觀察步驟</span>
+      </button>
+      <button id="btn-lang" class="px-3 py-2 rounded-xl bg-slate-900/80 hover:bg-slate-800/90 backdrop-blur-md border border-slate-700/70 text-xs sm:text-sm font-semibold text-sky-300 transition shadow-lg active:scale-95">
+        中 / EN
+      </button>
+      <button type="button" id="btn-science" class="px-3 py-2 rounded-xl bg-indigo-600/85 hover:bg-indigo-500/90 backdrop-blur-md border border-indigo-400/40 text-xs sm:text-sm font-semibold text-white transition shadow-lg flex items-center gap-1.5 active:scale-95">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span id="ui-btn-science">原理解說</span>
+      </button>
+      <button type="button" id="btn-quiz" class="px-3 py-2 rounded-xl bg-emerald-600/85 hover:bg-emerald-500/90 backdrop-blur-md border border-emerald-400/40 text-xs sm:text-sm font-semibold text-white transition shadow-lg active:scale-95">
+        <span id="ui-btn-quiz">課堂問題</span>
+      </button>
+
+      <!-- Collapse / Expand Control Panel Button -->
+      <button id="btn-toggle-panel" class="p-2 rounded-xl bg-slate-900/80 hover:bg-slate-800/90 backdrop-blur-md border border-slate-700/70 text-slate-200 transition shadow-lg active:scale-95" title="Toggle Controls">
+        <svg id="icon-panel-toggle" class="w-5 h-5 transition-transform duration-200" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Left Collapsible Control Panel -->
+  <aside id="control-panel" class="fixed top-16 sm:top-20 left-3 sm:left-4 bottom-4 z-20 w-[300px] max-w-[calc(100vw-1.5rem)] xl:w-[320px] bg-slate-900/80 backdrop-blur-xl border border-slate-700/60 rounded-2xl shadow-2xl flex flex-col overflow-hidden transition-all duration-300">
+    <!-- Panel Scrollable Content -->
+    <div class="p-4 overflow-y-auto space-y-4 flex-1 text-xs sm:text-sm">
+
+      <!-- Playback Controls -->
+      <div class="grid grid-cols-2 gap-2">
+        <button id="btn-play" class="py-2 px-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold flex items-center justify-center gap-1.5 transition shadow active:scale-95">
+          <svg id="icon-play" class="w-4 h-4 hidden" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+          <svg id="icon-pause" class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+          <span id="ui-btn-play">暫停</span>
+        </button>
+        <button id="btn-reset" class="py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600/60 text-slate-200 font-semibold flex items-center justify-center gap-1.5 transition active:scale-95">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span id="ui-btn-reset">重設視角</span>
+        </button>
+      </div>
+
+      <!-- Reference Frame Toggle -->
+      <div class="space-y-1.5">
+        <label id="ui-label-frame" class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">參考座標系模式</label>
+        <div class="grid grid-cols-2 p-1 rounded-xl bg-slate-950/70 border border-slate-800">
+          <button id="mode-celestial" class="py-1.5 px-2 rounded-lg text-xs font-semibold transition bg-sky-500/20 text-sky-300 border border-sky-500/40">
+            天球轉動
+          </button>
+          <button id="mode-earth" class="py-1.5 px-2 rounded-lg text-xs font-semibold transition text-slate-400 hover:text-slate-200 border border-transparent">
+            地球自轉
+          </button>
+        </div>
+      </div>
+
+      <!-- Speed & Annual Motion -->
+      <div class="space-y-2.5 pt-1 border-t border-slate-800/80">
+        <div>
+          <div class="flex justify-between items-center mb-1">
+            <span id="ui-label-speed" class="text-slate-300 font-medium">轉動速率</span>
+            <span id="val-speed" class="text-sky-300 font-mono text-xs">1.0x</span>
+          </div>
+          <input id="slider-speed" type="range" min="0" max="5" step="0.1" value="1.0" class="w-full" />
+        </div>
+
+        <!-- Auto Annual Motion Toggle -->
+        <label class="flex items-center justify-between cursor-pointer bg-slate-800/50 hover:bg-slate-800/80 px-3 py-2 rounded-xl border border-slate-700/50 transition">
+          <span id="ui-label-annual" class="text-xs font-medium text-slate-200">自動日期推進 (公轉)</span>
+          <div class="relative inline-flex items-center">
+            <input id="chk-annual" type="checkbox" class="sr-only peer" />
+            <div class="w-9 h-5 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-amber-500"></div>
+          </div>
+        </label>
+      </div>
+
+      <!-- Day of Year & Solstices/Equinoxes -->
+      <div class="space-y-2 pt-2 border-t border-slate-800/80">
+        <div class="flex justify-between items-center">
+          <span id="ui-label-day" class="text-slate-300 font-medium">日期 / 節氣</span>
+          <span id="val-date" class="text-amber-300 font-mono font-semibold text-xs">3月21日 (Day 80)</span>
+        </div>
+        <input id="slider-day" type="range" min="1" max="365" step="1" value="80" class="w-full" />
+        <div class="grid grid-cols-4 gap-1.5 pt-0.5">
+          <button data-day="80" class="preset-day py-1 px-1 rounded-lg bg-slate-800 hover:bg-amber-500/20 hover:text-amber-300 border border-slate-700/70 text-[11px] font-medium transition">春分</button>
+          <button data-day="172" class="preset-day py-1 px-1 rounded-lg bg-slate-800 hover:bg-amber-500/20 hover:text-amber-300 border border-slate-700/70 text-[11px] font-medium transition">夏至</button>
+          <button data-day="266" class="preset-day py-1 px-1 rounded-lg bg-slate-800 hover:bg-amber-500/20 hover:text-amber-300 border border-slate-700/70 text-[11px] font-medium transition">秋分</button>
+          <button data-day="355" class="preset-day py-1 px-1 rounded-lg bg-slate-800 hover:bg-amber-500/20 hover:text-amber-300 border border-slate-700/70 text-[11px] font-medium transition">冬至</button>
+        </div>
+      </div>
+
+      <!-- Time of Day / Sidereal Angle -->
+      <div class="space-y-1.5 pt-2 border-t border-slate-800/80">
+        <div class="flex justify-between items-center">
+          <span id="ui-label-time" class="text-slate-300 font-medium">恆星時 / 轉動角度</span>
+          <span id="val-time" class="text-cyan-300 font-mono text-xs">12:00</span>
+        </div>
+        <input id="slider-time" type="range" min="0" max="24" step="0.05" value="12" class="w-full" />
+      </div>
+
+      <!-- Obliquity of the Ecliptic -->
+      <div class="space-y-1.5 pt-2 border-t border-slate-800/80">
+        <div class="flex justify-between items-center">
+          <span id="ui-label-obliquity" class="text-slate-300 font-medium">黃赤交角 (ε)</span>
+          <span id="val-obliquity" class="text-amber-300 font-mono text-xs">23.44°</span>
+        </div>
+        <input id="slider-obliquity" type="range" min="0" max="45" step="0.1" value="23.44" class="w-full" />
+      </div>
+
+      <!-- Layer Visibility Toggles -->
+      <div class="space-y-2 pt-2 border-t border-slate-800/80">
+        <span id="ui-label-layers" class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">圖層顯示控制</span>
+        <div class="grid grid-cols-2 gap-1.5 text-xs">
+          <label class="flex items-center gap-2 p-2 rounded-xl bg-slate-800/50 border border-slate-700/50 cursor-pointer hover:bg-slate-800 transition">
+            <input id="layer-zodiac" type="checkbox" checked class="accent-amber-400 rounded" />
+            <span id="ui-layer-zodiac" class="truncate">黃道星座</span>
+          </label>
+          <label class="flex items-center gap-2 p-2 rounded-xl bg-slate-800/50 border border-slate-700/50 cursor-pointer hover:bg-slate-800 transition">
+            <input id="layer-grid" type="checkbox" checked class="accent-cyan-400 rounded" />
+            <span id="ui-layer-grid" class="truncate">天球網格/赤道</span>
+          </label>
+          <label class="flex items-center gap-2 p-2 rounded-xl bg-slate-800/50 border border-slate-700/50 cursor-pointer hover:bg-slate-800 transition">
+            <input id="layer-ecliptic" type="checkbox" checked class="accent-amber-400 rounded" />
+            <span id="ui-layer-ecliptic" class="truncate">黃道與節氣</span>
+          </label>
+          <label class="flex items-center gap-2 p-2 rounded-xl bg-slate-800/50 border border-slate-700/50 cursor-pointer hover:bg-slate-800 transition">
+            <input id="layer-axis" type="checkbox" checked class="accent-rose-400 rounded" />
+            <span id="ui-layer-axis" class="truncate">地球自轉軸</span>
+          </label>
+          <label class="flex items-center gap-2 p-2 rounded-xl bg-slate-800/50 border border-slate-700/50 cursor-pointer hover:bg-slate-800 transition">
+            <input id="layer-planets" type="checkbox" checked class="accent-emerald-400 rounded" />
+            <span id="ui-layer-planets" class="truncate">五大行星</span>
+          </label>
+          <label class="flex items-center gap-2 p-2 rounded-xl bg-slate-800/50 border border-slate-700/50 cursor-pointer hover:bg-slate-800 transition">
+            <input id="layer-sunbeam" type="checkbox" checked class="accent-yellow-400 rounded" />
+            <span id="ui-layer-sunbeam" class="truncate">太陽光線</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- Camera Hint -->
+      <p id="ui-hint" class="text-[11px] text-slate-400 text-center pt-1">
+        拖曳旋轉視角・滾輪縮放・雙指平移
+      </p>
+    </div>
+  </aside>
+
+  <!-- Live Telemetry HUD (Bottom-Right) -->
+  <div id="hud-panel" class="fixed bottom-3 right-3 sm:bottom-4 sm:right-4 z-10 pointer-events-auto max-w-[260px] sm:max-w-xs bg-slate-900/75 backdrop-blur-md border border-slate-700/60 rounded-2xl p-3 sm:p-3.5 shadow-xl text-xs">
+    <div class="flex items-center gap-2 mb-2 pb-1.5 border-b border-slate-700/60">
+      <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+      <span id="ui-hud-title" class="font-bold text-slate-200 tracking-wide">即時天文數據 (HUD)</span>
+    </div>
+    <div class="grid grid-cols-2 gap-x-3 gap-y-1.5">
+      <span id="ui-hud-date-lbl" class="text-slate-400">模擬日期</span>
+      <span id="hud-date" class="font-mono font-semibold text-amber-300 text-right">3月21日</span>
+
+      <span id="ui-hud-dec-lbl" class="text-slate-400">太陽赤緯 (δ)</span>
+      <span id="hud-dec" class="font-mono font-semibold text-sky-300 text-right">+0.00°</span>
+
+      <span id="ui-hud-ra-lbl" class="text-slate-400">太陽赤經 (α)</span>
+      <span id="hud-ra" class="font-mono font-semibold text-cyan-300 text-right">00h 00m</span>
+
+      <span id="ui-hud-subsolar-lbl" class="text-slate-400">太陽直射緯度</span>
+      <span id="hud-subsolar" class="font-mono font-semibold text-yellow-300 text-right">0.0° N</span>
+
+      <span id="ui-hud-zodiac-lbl" class="text-slate-400">太陽所在黃道</span>
+      <span id="hud-zodiac" class="font-semibold text-amber-200 text-right">牡羊座 ♈</span>
+    </div>
+  </div>
+
+  <!-- Scientific Principles & Math Modal -->
+  <div id="science-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-6 bg-slate-950/75 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="ui-modal-title">
+    <div class="bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl w-full max-w-3xl max-h-[88vh] flex flex-col overflow-hidden">
+      <!-- Modal Header -->
+      <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-900/90">
+        <div class="flex items-center gap-2.5">
+          <span class="w-8 h-8 rounded-lg bg-indigo-500/20 border border-indigo-400/40 flex items-center justify-center text-indigo-300 font-bold">∑</span>
+          <h2 id="ui-modal-title" class="text-base sm:text-lg font-bold text-white">天球科學原理與天文數學模型</h2>
+        </div>
+        <button id="btn-close-modal" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M6 18L18 6M6 6l12 12" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+      </div>
+      <!-- Modal Body (Dynamically Populated for Bilingual + MathJax) -->
+      <div id="modal-body" class="p-5 sm:p-6 overflow-y-auto space-y-5 text-sm leading-relaxed text-slate-300">
+      </div>
+    </div>
+  </div>
+
+  </div>
+
+  <div id="modal-steps" class="fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-6 bg-slate-950/75 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="steps-title">
+    <div class="bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl w-full max-w-xl max-h-[88vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
+        <h2 id="steps-title" class="text-base sm:text-lg font-bold text-white">觀察步驟</h2>
+        <button type="button" id="btn-close-steps" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition" aria-label="關閉">✕</button>
+      </div>
+      <ol class="p-5 overflow-y-auto space-y-3 text-sm text-slate-200 leading-relaxed list-decimal list-inside">
+        <li id="step-1">按「春分」「夏至」「秋分」「冬至」，看右下角 HUD 的太陽赤緯與直射緯度怎樣變。</li>
+        <li id="step-2">只改「黃赤交角」滑桿到 0°，再切換春分與夏至，比較赤緯是否還會離開 0°。</li>
+        <li id="step-3">切換「天球轉動」與「地球自轉」，看是天球在轉還是地球在轉。</li>
+        <li id="step-4">打開「五大行星」與「自動日期推進」，看行星沿黃道移動。</li>
+      </ol>
+    </div>
+  </div>
+
+  <div id="modal-quiz" class="fixed inset-0 z-[60] hidden items-center justify-center p-3 sm:p-6 bg-slate-950/75 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="quiz-title">
+    <div class="bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl w-full max-w-2xl max-h-[88vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between gap-3">
+        <h2 id="quiz-title" class="text-base sm:text-lg font-bold text-white">課堂問題</h2>
+        <div class="flex items-center gap-2">
+          <button type="button" id="btn-quiz-answers" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-medium text-white">顯示參考答案</button>
+          <button type="button" id="btn-close-quiz" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition" aria-label="關閉">✕</button>
+        </div>
+      </div>
+      <div id="quiz-list" class="p-5 overflow-y-auto space-y-3 text-sm"></div>
+    </div>
+  </div>
+
+  <!-- Non-blocking Toast / Error Banner -->
+  <div id="toast-box" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 hidden px-4 py-2.5 rounded-xl bg-rose-900/90 border border-rose-500/60 text-rose-100 text-xs sm:text-sm shadow-xl backdrop-blur-md"></div>
+
+  <script>
+    /**
+     * ============================================================================
+     * 3D CELESTIAL SPHERE EDUCATIONAL SIMULATION
+     * ============================================================================
+     * Astronomical Coordinate Convention in Three.js Right-Handed Space:
+     *   +Y : North Celestial Pole (NCP, Declination δ = +90°)
+     *   -Y : South Celestial Pole (SCP, Declination δ = -90°)
+     *   +X : Vernal Equinox (♈, Right Ascension α = 0h, Ecliptic Longitude λ = 0°)
+     *   -Z : α = 6h (90° East of Vernal Equinox), so increasing α goes
+     *        counterclockwise when viewed from North (+Y).
+     *
+     * Vector mapping from Equatorial (α, δ) to Cartesian (x, y, z):
+     *   x = R * cos(δ) * cos(α)
+     *   y = R * sin(δ)
+     *   z = -R * cos(δ) * sin(α)
+     *
+     * Ecliptic Frame (nested inside Celestial Group):
+     *   Rotated around +X axis by +ε (Obliquity of the Ecliptic, default 23.44°).
+     *   A point at Ecliptic (λ, β) in eclipticGroup local space is:
+     *     x_ecl = R * cos(β) * cos(λ)
+     *     y_ecl = R * sin(β)
+     *     z_ecl = -R * cos(β) * sin(λ)
+     *   Rotating around +X by +ε yields exact spherical astronomy equations:
+     *     sin(δ) = sin(β)cos(ε) + cos(β)sin(ε)sin(λ)
+     *     tan(α) = (sin(λ)cos(ε) - tan(β)sin(ε)) / cos(λ)
+     * ============================================================================
+     */
+
+    // =========================================================================
+    // 1. GLOBAL CONFIGURATION & STATE
+    // =========================================================================
+    const R_EARTH = 5.6;          // Central Earth radius
+    const R_SPHERE = 45.0;        // Celestial Sphere radius
+    const R_PLANET_SHELL = 43.2;  // Geocentric projection radius for planets
+    const DEG2RAD = Math.PI / 180;
+    const RAD2DEG = 180 / Math.PI;
+
+    const state = {
+      lang: 'zh',                 // 'zh' | 'en'
+      isPlaying: true,
+      frameMode: 'celestial',     // 'celestial' (Geocentric apparent motion) | 'earth' (Earth rotates)
+      speed: 1.0,                 // Rotation speed multiplier
+      autoAnnual: false,          // Slowly advance Day of Year
+      dayOfYear: 80,              // 1..365 (80 = Mar 21 Vernal Equinox)
+      totalDays: 80,              // Continuous day counter for smooth multi-year planetary motion
+      siderealHour: 12.0,         // 0..24 hours (diurnal angle)
+      obliquity: 23.44,           // Degrees (0..45)
+      panelOpen: true,
+      layers: {
+        zodiac: true,
+        grid: true,
+        ecliptic: true,
+        axis: true,
+        planets: true,
+        sunbeam: true,
+      },
+    };
+
+    // Bilingual dictionary for UI & Modal
+    const I18N = {
+      zh: {
+        title: '3D 天球立體模擬器',
+        subtitle: '黃道十二星座・日照晨昏線・行星地心投影',
+        btnScience: '原理解說',
+        badge: '高中天文',
+        btnSteps: '觀察步驟',
+        stepsTitle: '觀察步驟',
+        s1: '按「春分」「夏至」「秋分」「冬至」，看右下角 HUD 的太陽赤緯與直射緯度怎樣變。',
+        s2: '只改「黃赤交角」滑桿到 0°，再切換春分與夏至，比較赤緯是否還會離開 0°。',
+        s3: '切換「天球轉動」與「地球自轉」，看是天球在轉還是地球在轉。',
+        s4: '打開「五大行星」與「自動日期推進」，看行星沿黃道移動。',
+        btnQuiz: '課堂問題',
+        quizTitle: '課堂問題',
+        quizShow: '顯示參考答案',
+        quizHide: '隱藏參考答案',
+        quizRef: '參考答案',
+        btnPause: '暫停',
+        btnPlay: '播放',
+        btnReset: '重設視角',
+        labelFrame: '參考座標系模式',
+        modeCelestial: '天球轉動',
+        modeEarth: '地球自轉',
+        labelSpeed: '轉動速率',
+        labelAnnual: '自動日期推進 (公轉)',
+        labelDay: '日期 / 節氣',
+        labelTime: '恆星時 / 轉動角度',
+        labelObliquity: '黃赤交角 (ε)',
+        labelLayers: '圖層顯示控制',
+        layerZodiac: '黃道星座',
+        layerGrid: '天球網格/赤道',
+        layerEcliptic: '黃道與節氣',
+        layerAxis: '地球自轉軸',
+        layerPlanets: '五大行星',
+        layerSunbeam: '太陽光線',
+        hint: '拖曳旋轉視角・滾輪縮放・雙指平移',
+        hudTitle: '即時天文數據 (HUD)',
+        hudDate: '模擬日期',
+        hudDec: '太陽赤緯 (δ)',
+        hudRa: '太陽赤經 (α)',
+        hudSubsolar: '太陽直射緯度',
+        hudZodiac: '太陽所在黃道',
+        modalTitle: '天球科學原理與天文數學模型',
+        presets: ['春分', '夏至', '秋分', '冬至'],
+        north: '北緯',
+        south: '南緯',
+        equatorLat: '赤道',
+        months: ['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'],
+        modalHTML: `
+          <section class="space-y-2">
+            <h3 class="text-base font-bold text-sky-300">1. 天球與赤道座標系統 (Equatorial Coordinates)</h3>
+            <p>天球是以地球為中心、半徑無限大的假想球體，所有天體皆投影於其內表面。延伸地球赤道與自轉軸至天球，即形成<strong>天球赤道 (Celestial Equator)</strong>、<strong>天球北極 (NCP)</strong> 與<strong>天球南極 (SCP)</strong>。天體位置由兩個角度定義：</p>
+            <ul class="list-disc pl-5 space-y-1 text-slate-300">
+              <li><strong>赤經 $\\alpha$ (Right Ascension)</strong>：自春分點 $\\Upsilon$ 沿天球赤道向東量度，範圍 $0^\\text{h}$ 至 $24^\\text{h}$（每小時相當於 $15^\\circ$）。</li>
+              <li><strong>赤緯 $\\delta$ (Declination)</strong>：天體距離天球赤道的南北角距離，範圍 $-90^\\circ$ 至 $+90^\\circ$。</li>
+            </ul>
+          </section>
+
+          <section class="space-y-2 pt-3 border-t border-slate-800">
+            <h3 class="text-base font-bold text-amber-300">2. 黃赤交角與黃道—赤道座標轉換</h3>
+            <p>地球自轉軸相對於公轉軌道法線傾斜約 $\\varepsilon \\approx 23.44^\\circ$，因此太陽在天球上的周年視運動路徑——<strong>黃道 (Ecliptic)</strong>——與天球赤道夾角為 $\\varepsilon$。已知天體的黃經 $\\lambda$ 與黃緯 $\\beta$，可透過球面三角轉換求得其赤道座標 $(\\alpha, \\delta)$：</p>
+            <div class="mj-display bg-slate-950/70 border border-slate-800 rounded-xl p-3 overflow-x-auto text-center">
+              $$\\sin\\delta = \\sin\\beta \\cos\\varepsilon + \\cos\\beta \\sin\\varepsilon \\sin\\lambda$$
+              $$\\tan\\alpha = \\frac{\\sin\\lambda \\cos\\varepsilon - \\tan\\beta \\sin\\varepsilon}{\\cos\\lambda}$$
+            </div>
+            <p class="text-xs text-slate-400">對於太陽而言，其位於黃道面上（$\\beta = 0$），公式簡化為 $\\sin\\delta_\\odot = \\sin\\varepsilon \\sin\\lambda_\\odot$。</p>
+          </section>
+
+          <section class="space-y-2 pt-3 border-t border-slate-800">
+            <h3 class="text-base font-bold text-cyan-300">3. 周日視運動與恆星日 (Diurnal Motion)</h3>
+            <p>地球由西向東自轉一週（相對於遙遠恆星）所需時間為一個<strong>恆星日 (Sidereal Day)</strong>，約 $23\\text{ h } 56\\text{ m } 4\\text{ s}$。在預設的「天球轉動模式」下，地球靜止於中央，整個天球以相同角速率由東向西旋轉：</p>
+            <div class="mj-display bg-slate-950/70 border border-slate-800 rounded-xl p-3 overflow-x-auto text-center">
+              $$\\omega = \\frac{360^\\circ}{23.9345\\text{ h}} \\approx 15.041^\\circ/\\text{h}$$
+            </div>
+          </section>
+
+          <section class="space-y-2 pt-3 border-t border-slate-800">
+            <h3 class="text-base font-bold text-yellow-300">4. 太陽日照、晨昏線與四季成因</h3>
+            <p>太陽光線照射地球形成晝半球與夜半球，兩者分界即為<strong>晨昏線 (Terminator)</strong>。太陽直射地球表面的緯度恆等於太陽赤緯 $\\delta_\\odot$：</p>
+            <ul class="list-disc pl-5 space-y-1">
+              <li><strong>春分 / 秋分</strong>：$\\delta_\\odot = 0^\\circ$，太陽直射赤道，晨昏線通過南北極，全球晝夜等長。</li>
+              <li><strong>夏至</strong>：$\\delta_\\odot = +\\varepsilon$，太陽直射北回歸線，北極圈內出現極晝（永晝），南極圈內為極夜。</li>
+              <li><strong>冬至</strong>：$\\delta_\\odot = -\\varepsilon$，太陽直射南回歸線，南極圈內出現極晝。</li>
+            </ul>
+          </section>
+
+          <section class="space-y-2 pt-3 border-t border-slate-800">
+            <h3 class="text-base font-bold text-emerald-300">5. 地心視角下的行星位置投影</h3>
+            <p>本模擬計算水星、金星、火星、木星與土星的日心軌道向量 $\\vec{r}_{\\text{planet}}$ 與地球日心向量 $\\vec{r}_{\\text{Earth}}$，相減後得到地心視線向量並投影於天球黃道帶附近：</p>
+            <div class="mj-display bg-slate-950/70 border border-slate-800 rounded-xl p-3 overflow-x-auto text-center">
+              $$\\vec{r}_{\\text{geo}} = \\vec{r}_{\\text{planet}} - \\vec{r}_{\\text{Earth}}, \\qquad \\hat{u}_{\\text{geo}} = \\frac{\\vec{r}_{\\text{geo}}}{\\|\\vec{r}_{\\text{geo}}\\|}$$
+            </div>
+            <p class="text-xs text-slate-400">開啟「自動日期推進」即可觀察行星在黃道十二星座間的順行與火星等外行星的逆行現象。</p>
+          </section>
+          <section class="space-y-2 pt-3 border-t border-slate-800">
+            <h3 class="text-base font-bold text-rose-300">6. 生活例子</h3>
+            <p>香港在夏至正午太陽幾乎直射，影子最短；冬至正午太陽偏低，白晝較短。把日期從夏至調到冬至，HUD 的直射緯度會由北緯改到南緯，就是這個差別的來源。恆星日比太陽日短約 4 分鐘，所以同一顆星每天提早約 4 分鐘升到同一位置。</p>
+          </section>
+        `
+      },
+      en: {
+        title: '3D Celestial Sphere Simulator',
+        subtitle: 'Zodiac Constellations · Solar Illumination · Geocentric Planets',
+        btnScience: 'Principle',
+        badge: 'Senior Astronomy',
+        btnSteps: 'Steps',
+        stepsTitle: 'Observation steps',
+        s1: 'Press Vernal, Summer, Autumn and Winter, and watch solar declination and subsolar latitude on the HUD.',
+        s2: 'Set only the obliquity slider to 0°, then switch between Vernal and Summer. See whether declination still leaves 0°.',
+        s3: 'Switch between Celestial Rotates and Earth Rotates, and watch which body turns.',
+        s4: 'Turn on the five planets and Auto Annual Drift, and watch the planets move along the ecliptic.',
+        btnQuiz: 'Quiz',
+        quizTitle: 'Quiz',
+        quizShow: 'Show reference answers',
+        quizHide: 'Hide reference answers',
+        quizRef: 'Reference answer',
+        btnPause: 'Pause',
+        btnPlay: 'Play',
+        btnReset: 'Reset View',
+        labelFrame: 'Reference Frame',
+        modeCelestial: 'Celestial Rotates',
+        modeEarth: 'Earth Rotates',
+        labelSpeed: 'Rotation Speed',
+        labelAnnual: 'Auto Annual Drift (Orbit)',
+        labelDay: 'Day of Year / Season',
+        labelTime: 'Sidereal Time / Angle',
+        labelObliquity: 'Obliquity of Ecliptic (ε)',
+        labelLayers: 'Layer Visibility',
+        layerZodiac: 'Zodiac Band',
+        layerGrid: 'Grid & Equator',
+        layerEcliptic: 'Ecliptic & Solstices',
+        layerAxis: 'Rotation Axis',
+        layerPlanets: '5 Planets',
+        layerSunbeam: 'Sunbeam Ray',
+        hint: 'Drag to orbit · Scroll to zoom · Right-drag to pan',
+        hudTitle: 'Live Astronomical Telemetry',
+        hudDate: 'Sim Date',
+        hudDec: 'Solar Declination (δ)',
+        hudRa: 'Solar Right Ascension (α)',
+        hudSubsolar: 'Subsolar Latitude',
+        hudZodiac: 'Sun Zodiac Sign',
+        modalTitle: 'Astronomical Principles & Mathematical Model',
+        presets: ['Vernal', 'Summer', 'Autumn', 'Winter'],
+        north: 'N',
+        south: 'S',
+        equatorLat: 'Eq',
+        months: ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],
+        modalHTML: `
+          <section class="space-y-2">
+            <h3 class="text-base font-bold text-sky-300">1. Celestial Sphere & Equatorial Coordinates</h3>
+            <p>The celestial sphere is an imaginary sphere of infinite radius concentric with Earth onto which all celestial objects are projected. Extending Earth's equator and rotation axis defines the <strong>Celestial Equator</strong>, <strong>North Celestial Pole (NCP)</strong>, and <strong>South Celestial Pole (SCP)</strong>:</p>
+            <ul class="list-disc pl-5 space-y-1 text-slate-300">
+              <li><strong>Right Ascension ($\\alpha$)</strong>: Measured eastward along the celestial equator from the Vernal Equinox ($\\Upsilon$), ranging from $0^\\text{h}$ to $24^\\text{h}$ ($1^\\text{h} = 15^\\circ$).</li>
+              <li><strong>Declination ($\\delta$)</strong>: Angular distance north ($+$) or south ($-$) of the celestial equator, ranging from $-90^\\circ$ to $+90^\\circ$.</li>
+            </ul>
+          </section>
+
+          <section class="space-y-2 pt-3 border-t border-slate-800">
+            <h3 class="text-base font-bold text-amber-300">2. Obliquity of the Ecliptic & Coordinate Transformation</h3>
+            <p>Because Earth's rotation axis is tilted by $\\varepsilon \\approx 23.44^\\circ$ relative to its orbital plane, the Sun's apparent annual path—the <strong>Ecliptic</strong>—is inclined by $\\varepsilon$ to the Celestial Equator. Transforming ecliptic coordinates $(\\lambda, \\beta)$ to equatorial coordinates $(\\alpha, \\delta)$ uses:</p>
+            <div class="mj-display bg-slate-950/70 border border-slate-800 rounded-xl p-3 overflow-x-auto text-center">
+              $$\\sin\\delta = \\sin\\beta \\cos\\varepsilon + \\cos\\beta \\sin\\varepsilon \\sin\\lambda$$
+              $$\\tan\\alpha = \\frac{\\sin\\lambda \\cos\\varepsilon - \\tan\\beta \\sin\\varepsilon}{\\cos\\lambda}$$
+            </div>
+            <p class="text-xs text-slate-400">For the Sun ($\\beta = 0$), this simplifies to $\\sin\\delta_\\odot = \\sin\\varepsilon \\sin\\lambda_\\odot$.</p>
+          </section>
+
+          <section class="space-y-2 pt-3 border-t border-slate-800">
+            <h3 class="text-base font-bold text-cyan-300">3. Diurnal Motion & Sidereal Day</h3>
+            <p>Earth completes one rotation relative to distant stars in one <strong>Sidereal Day</strong> ($23\\text{ h } 56\\text{ m } 4\\text{ s}$). In the default geocentric apparent motion mode, Earth stays fixed while the Celestial Sphere rotates East-to-West at:</p>
+            <div class="mj-display bg-slate-950/70 border border-slate-800 rounded-xl p-3 overflow-x-auto text-center">
+              $$\\omega = \\frac{360^\\circ}{23.9345\\text{ h}} \\approx 15.041^\\circ/\\text{h}$$
+            </div>
+          </section>
+
+          <section class="space-y-2 pt-3 border-t border-slate-800">
+            <h3 class="text-base font-bold text-yellow-300">4. Solar Illumination & Seasons</h3>
+            <p>Sunlight illuminates one hemisphere of Earth, separated from night by the <strong>Terminator</strong>. The subsolar latitude (where the Sun is directly overhead) equals the solar declination $\\delta_\\odot$:</p>
+            <ul class="list-disc pl-5 space-y-1">
+              <li><strong>Equinoxes</strong>: $\\delta_\\odot = 0^\\circ$; the terminator passes through both poles, yielding equal day and night worldwide.</li>
+              <li><strong>Summer Solstice</strong>: $\\delta_\\odot = +\\varepsilon$; the Arctic Circle experiences Midnight Sun (24h daylight).</li>
+              <li><strong>Winter Solstice</strong>: $\\delta_\\odot = -\\varepsilon$; the Antarctic Circle experiences 24h daylight.</li>
+            </ul>
+          </section>
+
+          <section class="space-y-2 pt-3 border-t border-slate-800">
+            <h3 class="text-base font-bold text-emerald-300">5. Geocentric Planetary Projection</h3>
+            <p>Heliocentric orbital positions $\\vec{r}_{\\text{planet}}$ for Mercury, Venus, Mars, Jupiter, and Saturn are converted into geocentric sightlines and projected onto the Celestial Sphere along the zodiac band:</p>
+            <div class="mj-display bg-slate-950/70 border border-slate-800 rounded-xl p-3 overflow-x-auto text-center">
+              $$\\vec{r}_{\\text{geo}} = \\vec{r}_{\\text{planet}} - \\vec{r}_{\\text{Earth}}, \\qquad \\hat{u}_{\\text{geo}} = \\frac{\\vec{r}_{\\text{geo}}}{\\|\\vec{r}_{\\text{geo}}\\|}$$
+            </div>
+            <p class="text-xs text-slate-400">Enable "Auto Annual Drift" to watch planets travel along the zodiac and exhibit apparent retrograde loops.</p>
+          </section>
+          <section class="space-y-2 pt-3 border-t border-slate-800">
+            <h3 class="text-base font-bold text-rose-300">6. Everyday examples</h3>
+            <p>In Hong Kong the noon Sun is highest near the summer solstice and much lower at the winter solstice, so winter days are shorter. Move the date from Summer to Winter and the HUD subsolar latitude switches from north to south. A sidereal day is about 4 minutes shorter than a solar day, so the same star rises about 4 minutes earlier each night.</p>
+          </section>
+        `
+      }
+    };
+
+    // =========================================================================
+    // 2. ASTRONOMICAL DATA: 12 ZODIAC CONSTELLATIONS & 5 PLANETS
+    // =========================================================================
+    // Authentic stylized star patterns (dLam, dBeta in degrees around centerLon)
+    const ZODIAC_DATA = [
+      {
+        zh: '牡羊座', en: 'Aries', symbol: '♈', centerLon: 15,
+        stars: [[-7, 3], [-2, 4.5], [2.5, 2.5], [4.5, 0.5]],
+        lines: [[0,1], [1,2], [2,3]]
+      },
+      {
+        zh: '金牛座', en: 'Taurus', symbol: '♉', centerLon: 45,
+        stars: [[-8, 5], [-2, 1.5], [0, -1], [2.5, 1.5], [8, 4.5], [7, -1.5], [-4, -4.5]],
+        lines: [[0,1], [1,2], [2,3], [3,4], [2,5], [1,6]]
+      },
+      {
+        zh: '雙子座', en: 'Gemini', symbol: '♊', centerLon: 75,
+        stars: [[-5, 6], [2, 6.5], [-6, 1], [1, 1.5], [-7, -5], [-2, -5.5], [3, -5], [6, -4]],
+        lines: [[0,1], [0,2], [2,4], [2,5], [1,3], [3,6], [3,7]]
+      },
+      {
+        zh: '巨蟹座', en: 'Cancer', symbol: '♋', centerLon: 105,
+        stars: [[0, 6], [0, 1], [-5, -4], [5, -3.5], [0.5, -1.5]],
+        lines: [[0,1], [1,4], [4,2], [4,3]]
+      },
+      {
+        zh: '獅子座', en: 'Leo', symbol: '♌', centerLon: 135,
+        stars: [[-7, 5.5], [-4.5, 7], [-2.5, 5], [-4.5, 2], [-3, -1], [4, 2.5], [8, -1.5], [3.5, -2.5]],
+        lines: [[0,1], [1,2], [2,3], [3,4], [3,5], [5,6], [6,7], [7,4]]
+      },
+      {
+        zh: '處女座', en: 'Virgo', symbol: '♍', centerLon: 165,
+        stars: [[-8, 3], [-4, 2], [-1, 5.5], [1, 0.5], [6, 3.5], [3, -4], [8, -2.5]],
+        lines: [[0,1], [1,2], [1,3], [3,4], [3,5], [5,6]]
+      },
+      {
+        zh: '天秤座', en: 'Libra', symbol: '♎', centerLon: 195,
+        stars: [[0, 5.5], [-5.5, 0.5], [5.5, 1.5], [0.5, -4.5], [-4.5, -5.5]],
+        lines: [[0,1], [0,2], [1,2], [1,3], [2,3], [1,4]]
+      },
+      {
+        zh: '天蠍座', en: 'Scorpius', symbol: '♏', centerLon: 225,
+        stars: [[-7.5, 4.5], [-6, 1.5], [-7, -2], [-2.5, 1], [1, -1.5], [3, -5], [6, -6.5], [8.5, -4.5], [7, -2.5]],
+        lines: [[0,3], [1,3], [2,3], [3,4], [4,5], [5,6], [6,7], [7,8]]
+      },
+      {
+        zh: '射手座', en: 'Sagittarius', symbol: '♐', centerLon: 255,
+        stars: [[-6, 1], [-2, 4.5], [2, 2], [6.5, 4], [5, -1.5], [0, -3.5], [-4.5, -2.5]],
+        lines: [[0,1], [1,2], [2,5], [5,6], [6,0], [1,6], [2,3], [3,4], [4,5]]
+      },
+      {
+        zh: '摩羯座', en: 'Capricornus', symbol: '♑', centerLon: 285,
+        stars: [[-7.5, 4], [-1, 1.5], [7.5, 3.5], [4.5, -2.5], [0, -5], [-4.5, -1.5]],
+        lines: [[0,1], [1,2], [2,3], [3,4], [4,5], [5,0]]
+      },
+      {
+        zh: '水瓶座', en: 'Aquarius', symbol: '♒', centerLon: 315,
+        stars: [[-7, 3.5], [-3, 5], [1, 2.5], [5, 4], [2, -1], [6, -3.5], [-3.5, -3]],
+        lines: [[0,1], [1,2], [2,3], [2,4], [4,5], [1,6]]
+      },
+      {
+        zh: '雙魚座', en: 'Pisces', symbol: '♓', centerLon: 345,
+        stars: [[-7.5, 3], [-5, 5], [-4, 2], [-1, -2], [3.5, -4], [6.5, 1], [8, 4.5], [5, 5]],
+        lines: [[0,1], [1,2], [2,0], [2,3], [3,4], [4,5], [5,6], [6,7], [7,5]]
+      }
+    ];
+
+    // Approximate J2000-inspired orbital elements for the 5 classical naked-eye planets
+    // a: semi-major axis (AU), period: sidereal orbital period (days),
+    // L0: initial mean longitude (deg), inc: inclination (deg), node: ascending node (deg)
+    const PLANETS_DATA = [
+      { id: 'mercury', zh: '水星', en: 'Mercury', a: 0.387, period: 87.97,   L0: 252.2, inc: 7.00, node: 48.3,  color: '#cbd5e1', radius: 0.52 },
+      { id: 'venus',   zh: '金星', en: 'Venus',   a: 0.723, period: 224.70,  L0: 181.9, inc: 3.39, node: 76.7,  color: '#fde68a', radius: 0.72 },
+      { id: 'mars',    zh: '火星', en: 'Mars',    a: 1.524, period: 686.98,  L0: 355.4, inc: 1.85, node: 49.6,  color: '#f97316', radius: 0.65 },
+      { id: 'jupiter', zh: '木星', en: 'Jupiter', a: 5.203, period: 4332.59, L0: 34.4,  inc: 1.30, node: 100.5, color: '#fbbf24', radius: 0.92 },
+      { id: 'saturn',  zh: '土星', en: 'Saturn',  a: 9.537, period: 10759.2, L0: 49.9,  inc: 2.49, node: 113.7, color: '#e2c290', radius: 0.80, hasRing: true }
+    ];
+
+    // =========================================================================
+    // 3. THREE.JS SCENE OBJECTS & REFERENCES
+    // =========================================================================
+    let scene, camera, renderer, controls;
+    let isFallback2D = false;
+    let fallback2D = null;
+    let earthGroup, earthMesh;
+    let celestialGroup;      // Rotates around Y in Geocentric Mode
+    let gridGroup;           // Celestial coordinate grid + Celestial Equator
+    let eclipticGroup;       // Tilted around X by +obliquity
+    let eclipticRingGroup;   // Ecliptic ring + 4 cardinal markers
+    let zodiacGroup;         // 12 Zodiac constellations + labels
+    let axisGroup;           // Earth's rotation axis + NCP/SCP labels
+    let planetsGroup;        // 5 Planets + projected trails
+    let sunGroup, sunMesh;   // Radiant Sun inside eclipticGroup
+    let sunbeamGroup, sunbeamLine, subsolarMarker; // Sun-to-Earth illumination ray
+    let sunLight;            // DirectionalLight tracking Sun's world position
+
+    const dynamicLabels = []; // Registry of 3D sprite labels for instant bilingual refresh
+    const planetMeshes = {};  // Map of planet id -> { group, mesh, trailLine }
+
+    // =========================================================================
+    // 4. PROCEDURAL TEXTURES (EARTH, GLOW SPRITE, TEXT LABELS)
+    // =========================================================================
+
+    /**
+     * Generates an equirectangular procedural Earth map canvas (w x h)
+     * with clear continents, oceans, polar ice caps, and latitude/longitude lines.
+     * Shared by both WebGL Texture Mapping and Canvas2D Spherical UV Mapping.
+     */
+    function createEarthCanvas(w = 2048, h = 1024) {
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      const scaleFactor = w / 2048;
+
+      // Rich deep-to-tropical ocean gradient
+      const oceanGrad = ctx.createLinearGradient(0, 0, 0, h);
+      oceanGrad.addColorStop(0.0, '#1e3a5f');
+      oceanGrad.addColorStop(0.16, '#0d4a82');
+      oceanGrad.addColorStop(0.5, '#0e5fa3');
+      oceanGrad.addColorStop(0.84, '#0d4a82');
+      oceanGrad.addColorStop(1.0, '#1e3a5f');
+      ctx.fillStyle = oceanGrad;
+      ctx.fillRect(0, 0, w, h);
+
+      // Helper: convert (lon -180..180, lat -90..90) to canvas (x, y)
+      const lonLatToXY = (lon, lat) => [
+        ((lon + 180) / 360) * w,
+        ((90 - lat) / 180) * h
+      ];
+
+      // Draw a filled continent polygon
+      const drawPoly = (coords, fill, stroke = '#6ee7b7') => {
+        ctx.beginPath();
+        coords.forEach(([lon, lat], i) => {
+          const [x, y] = lonLatToXY(lon, lat);
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.closePath();
+        ctx.fillStyle = fill;
+        ctx.fill();
+        ctx.lineWidth = Math.max(1, 2.2 * scaleFactor);
+        ctx.strokeStyle = stroke;
+        ctx.stroke();
+      };
+
+      const landColor = '#2b8a57';
+      const desertColor = '#b09a56';
+      const iceColor = '#e2e8f0';
+
+      // North America
+      drawPoly([
+        [-165,65],[-140,70],[-115,69],[-95,67],[-82,63],[-78,52],[-62,46],[-68,42],
+        [-76,35],[-81,25],[-88,21],[-84,10],[-78,8],[-92,15],[-106,20],[-112,30],
+        [-123,38],[-125,49],[-138,59],[-156,60]
+      ], landColor);
+
+      // Greenland
+      drawPoly([
+        [-52,60],[-42,60],[-22,70],[-18,81],[-45,83],[-68,76],[-56,68]
+      ], iceColor, '#cbd5e1');
+
+      // South America
+      drawPoly([
+        [-78,9],[-68,11],[-50,0],[-35,-6],[-38,-18],[-48,-26],[-58,-38],[-66,-54],
+        [-73,-52],[-72,-35],[-71,-18],[-81,-5]
+      ], landColor);
+
+      // Europe
+      drawPoly([
+        [-10,36],[0,38],[5,43],[14,44],[18,40],[26,40],[38,45],[45,52],[55,60],
+        [45,68],[28,71],[12,68],[5,60],[8,54],[0,51],[-5,48],[-9,43]
+      ], landColor);
+
+      // UK & Ireland
+      drawPoly([[-6,50],[2,51],[0,58],[-6,57]], landColor);
+
+      // Africa
+      drawPoly([
+        [-17,15],[-6,36],[10,37],[25,32],[33,31],[43,12],[51,11],[41,-4],[35,-24],
+        [20,-35],[15,-26],[10,-4],[0,5],[-12,6]
+      ], desertColor, '#d6c27e');
+
+      // Madagascar
+      drawPoly([[44,-25],[47,-25],[50,-14],[46,-15]], landColor);
+
+      // Asia
+      drawPoly([
+        [36,36],[48,30],[58,24],[52,14],[44,13],[36,28],[28,38],[40,44],[52,48],
+        [62,68],[85,73],[110,74],[140,72],[170,66],[160,55],[140,52],[132,42],
+        [122,38],[122,25],[108,21],[104,10],[100,4],[96,16],[88,22],[78,8],[68,24]
+      ], landColor);
+
+      // Japan
+      drawPoly([[130,31],[136,34],[141,38],[144,44],[140,42],[135,36]], landColor);
+
+      // Indonesia / SE Asia Islands
+      drawPoly([[96,5],[105,-6],[115,-8],[118,-2],[106,-1]], landColor);
+      drawPoly([[132,-2],[148,-9],[142,-3]], landColor);
+
+      // Australia
+      drawPoly([
+        [114,-22],[122,-16],[132,-12],[142,-11],[153,-26],[150,-38],[138,-35],
+        [128,-32],[115,-34]
+      ], desertColor, '#d6c27e');
+
+      // New Zealand
+      drawPoly([[167,-46],[174,-41],[178,-37],[173,-36],[168,-44]], landColor);
+
+      // Antarctica
+      drawPoly([
+        [-180,-72],[-120,-74],[-60,-65],[0,-70],[60,-68],[120,-67],[180,-72],
+        [180,-90],[-180,-90]
+      ], iceColor, '#cbd5e1');
+
+      // --- Geographic Coordinate Grid Overlay ---
+      ctx.lineWidth = Math.max(0.8, 1.2 * scaleFactor);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+
+      // Meridians every 30°
+      for (let lon = -180; lon <= 180; lon += 30) {
+        const [x] = lonLatToXY(lon, 0);
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, h);
+        ctx.stroke();
+      }
+      // Parallels every 30°
+      for (let lat = -60; lat <= 60; lat += 30) {
+        if (lat === 0) continue;
+        const [, y] = lonLatToXY(0, lat);
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(w, y);
+        ctx.stroke();
+      }
+
+      // Equator (0°) - bright cyan line
+      const [, yEq] = lonLatToXY(0, 0);
+      ctx.strokeStyle = 'rgba(34, 211, 238, 0.75)';
+      ctx.lineWidth = Math.max(1.2, 2.8 * scaleFactor);
+      ctx.beginPath();
+      ctx.moveTo(0, yEq);
+      ctx.lineTo(w, yEq);
+      ctx.stroke();
+
+      // Tropics of Cancer & Capricorn (±23.44°) - amber dashed
+      ctx.save();
+      ctx.setLineDash([Math.max(4, 12 * scaleFactor), Math.max(3, 10 * scaleFactor)]);
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.7)';
+      ctx.lineWidth = Math.max(1, 2.2 * scaleFactor);
+      [23.44, -23.44].forEach((lat) => {
+        const [, y] = lonLatToXY(0, lat);
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(w, y);
+        ctx.stroke();
+      });
+
+      // Arctic & Antarctic Circles (±66.56°) - icy blue dashed
+      ctx.strokeStyle = 'rgba(125, 211, 252, 0.65)';
+      [66.56, -66.56].forEach((lat) => {
+        const [, y] = lonLatToXY(0, lat);
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(w, y);
+        ctx.stroke();
+      });
+      ctx.restore();
+
+      return canvas;
+    }
+
+    /**
+     * Wraps the high-resolution equirectangular Earth canvas into a Three.js Texture.
+     */
+    function createEarthTexture() {
+      const canvas = createEarthCanvas(2048, 1024);
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.anisotropy = 8;
+      return texture;
+    }
+
+    /**
+     * Generates a radial soft glow texture for stars, Sun corona, and planets.
+     */
+    function createGlowTexture(innerColor, outerColor) {
+      const size = 128;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      const grad = ctx.createRadialGradient(size/2, size/2, 0, size/2, size/2, size/2);
+      grad.addColorStop(0.0, innerColor);
+      grad.addColorStop(0.25, outerColor);
+      grad.addColorStop(1.0, 'rgba(0,0,0,0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, size, size);
+      return new THREE.CanvasTexture(canvas);
+    }
+
+    /**
+     * Creates a crisp bilingual 3D text sprite and registers it for language switching.
+     */
+    function createDynamicLabel(getTextFn, options = {}) {
+      const {
+        color = '#ffffff',
+        bgColor = 'rgba(15, 23, 42, 0.65)',
+        borderColor = 'rgba(148, 163, 184, 0.35)',
+        fontSize = 28,
+        scale = 5.5
+      } = options;
+
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 128;
+      const ctx = canvas.getContext('2d');
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.minFilter = THREE.LinearFilter;
+
+      const material = new THREE.SpriteMaterial({
+        map: texture,
+        transparent: true,
+        depthWrite: false,
+      });
+      const sprite = new THREE.Sprite(material);
+      sprite.scale.set(scale * 2.2, scale * 0.55, 1);
+
+      const redraw = (lang) => {
+        const text = getTextFn(lang);
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        ctx.font = `700 ${fontSize}px Inter, "Noto Sans TC", sans-serif`;
+        const metrics = ctx.measureText(text);
+        const padX = 22;
+        const boxW = Math.min(canvas.width - 16, metrics.width + padX * 2);
+        const boxH = fontSize + 24;
+        const x = (canvas.width - boxW) / 2;
+        const y = (canvas.height - boxH) / 2;
+
+        // Rounded pill background
+        const r = 16;
+        ctx.fillStyle = bgColor;
+        ctx.strokeStyle = borderColor;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.lineTo(x + boxW - r, y);
+        ctx.quadraticCurveTo(x + boxW, y, x + boxW, y + r);
+        ctx.lineTo(x + boxW, y + boxH - r);
+        ctx.quadraticCurveTo(x + boxW, y + boxH, x + boxW - r, y + boxH);
+        ctx.lineTo(x + r, y + boxH);
+        ctx.quadraticCurveTo(x, y + boxH, x, y + boxH - r);
+        ctx.lineTo(x, y + r);
+        ctx.quadraticCurveTo(x, y, x + r, y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Crisp text
+        ctx.fillStyle = color;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, canvas.width / 2, canvas.height / 2 + 1);
+        texture.needsUpdate = true;
+      };
+
+      redraw(state.lang);
+      dynamicLabels.push({ sprite, redraw });
+      return sprite;
+    }
+
+    // =========================================================================
+    // 5. ASTRONOMICAL MATH UTILITIES
+    // =========================================================================
+
+    /**
+     * Converts spherical coordinates (lonDeg, latDeg, radius) into our
+     * Three.js right-handed celestial/ecliptic Cartesian vector.
+     */
+    function sphericalToCartesian(lonDeg, latDeg, radius) {
+      const lon = lonDeg * DEG2RAD;
+      const lat = latDeg * DEG2RAD;
+      return new THREE.Vector3(
+        radius * Math.cos(lat) * Math.cos(lon),
+        radius * Math.sin(lat),
+        -radius * Math.cos(lat) * Math.sin(lon)
+      );
+    }
+
+    /**
+     * Computes Sun's approximate ecliptic longitude λ (degrees, 0° = Vernal Equinox on Day 80).
+     */
+    function getSunEclipticLongitude(dayOfYear) {
+      let lambda = ((dayOfYear - 80) / 365.2422) * 360.0;
+      return ((lambda % 360) + 360) % 360;
+    }
+
+    /**
+     * Computes Solar Equatorial coordinates (RA in hours, Dec in degrees)
+     * given ecliptic longitude λ (deg) and obliquity ε (deg).
+     */
+    function getSolarEquatorialCoords(lambdaDeg, epsDeg) {
+      const lam = lambdaDeg * DEG2RAD;
+      const eps = epsDeg * DEG2RAD;
+      const sinDec = Math.sin(eps) * Math.sin(lam);
+      const decDeg = Math.asin(Math.max(-1, Math.min(1, sinDec))) * RAD2DEG;
+      const raRad = Math.atan2(Math.sin(lam) * Math.cos(eps), Math.cos(lam));
+      let raDeg = ((raRad * RAD2DEG) % 360 + 360) % 360;
+      const raHours = raDeg / 15.0;
+      return { raHours, decDeg };
+    }
+
+    /**
+     * Computes a planet's geocentric unit vector in the Ecliptic coordinate frame
+     * for a given continuous simulation day.
+     */
+    function computePlanetGeocentricDir(planet, totalDays) {
+      // Days elapsed since Day 80 (Vernal Equinox reference)
+      const t = totalDays - 80;
+
+      // Earth heliocentric longitude = Sun geocentric longitude + 180°
+      const sunLam = getSunEclipticLongitude(totalDays);
+      const earthLon = (sunLam + 180) * DEG2RAD;
+      const ex = Math.cos(earthLon);
+      const ey = 0;
+      const ez = -Math.sin(earthLon);
+
+      // Planet heliocentric position in ecliptic frame (AU)
+      const L = (planet.L0 + (360.0 / planet.period) * t) * DEG2RAD;
+      const node = planet.node * DEG2RAD;
+      const inc = planet.inc * DEG2RAD;
+      const u = L - node;
+
+      const px = planet.a * (Math.cos(node) * Math.cos(u) - Math.sin(node) * Math.sin(u) * Math.cos(inc));
+      const py = planet.a * (Math.sin(u) * Math.sin(inc));
+      const pz = -planet.a * (Math.sin(node) * Math.cos(u) + Math.cos(node) * Math.sin(u) * Math.cos(inc));
+
+      // Geocentric vector: r_geo = r_planet - r_earth
+      const geo = new THREE.Vector3(px - ex, py - ey, pz - ez);
+      return geo.normalize();
+    }
+
+    /**
+     * Converts Day of Year (1..365) to formatted Month & Day string.
+     */
+    function formatDayOfYear(day, lang) {
+      const monthDays = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+      let d = Math.max(1, Math.min(365, Math.round(day)));
+      let m = 0;
+      while (m < 11 && d > monthDays[m]) {
+        d -= monthDays[m];
+        m++;
+      }
+      if (lang === 'zh') {
+        return `${I18N.zh.months[m]}${d}日`;
+      }
+      return `${I18N.en.months[m]} ${d}`;
+    }
+
+    // =========================================================================
+    // 6. SCENE INITIALIZATION & 3D GEOMETRY BUILDERS
+    // =========================================================================
+
+    /**
+     * Attempts to create a Three.js WebGLRenderer with progressive fallbacks
+     * (handles environments where high-performance GPU or antialiasing is unavailable).
+     * Returns null if WebGL is completely unsupported/disabled.
+     */
+    function createSafeWebGLRenderer() {
+      const attempts = [
+        { antialias: true, alpha: false, failIfMajorPerformanceCaveat: false },
+        { antialias: false, alpha: false, failIfMajorPerformanceCaveat: false },
+      ];
+      for (const opts of attempts) {
+        try {
+          const testCanvas = document.createElement('canvas');
+          const gl =
+            testCanvas.getContext('webgl2', opts) ||
+            testCanvas.getContext('webgl', opts) ||
+            testCanvas.getContext('experimental-webgl', opts);
+          if (!gl) continue;
+          return new THREE.WebGLRenderer({ canvas: testCanvas, context: gl, ...opts });
+        } catch (e) {
+          // Try next fallback configuration
+        }
+      }
+      return null;
+    }
+
+    function initScene() {
+      const container = document.getElementById('canvas-container');
+      renderer = createSafeWebGLRenderer();
+
+      // Seamless 3D Software Canvas2D Fallback when WebGL context cannot be created
+      if (!renderer) {
+        isFallback2D = true;
+        initFallback2D(container);
+        updateAstronomy(true);
+        return;
+      }
+
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x020617);
+
+      // Camera positioned 10% further back for a comfortable overview of the Celestial Sphere
+      camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 1000);
+      camera.position.set(57.2, 37.4, 74.8);
+
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      container.appendChild(renderer.domElement);
+
+      // OrbitControls for smooth mouse/touch rotation & zoom
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.06;
+      controls.minDistance = 14;
+      controls.maxDistance = 200;
+
+      // Ambient light balanced so continents stay subtly visible on the night side while keeping a clear terminator
+      const ambientLight = new THREE.AmbientLight(0x475569, 0.42);
+      scene.add(ambientLight);
+
+      // Directional sunlight illuminating central Earth (updated dynamically to match Sun world pos)
+      sunLight = new THREE.DirectionalLight(0xfff7ed, 2.25);
+      sunLight.position.set(R_SPHERE, 0, 0);
+      scene.add(sunLight);
+
+      // Build background deep starfield
+      buildStarfield();
+
+      // Build Central Earth
+      buildEarth();
+
+      // Build Earth's Rotation Axis & NCP/SCP labels
+      buildRotationAxis();
+
+      // Build Celestial Sphere Hierarchy
+      celestialGroup = new THREE.Group();
+      scene.add(celestialGroup);
+
+      buildCelestialGridAndEquator();
+
+      // Ecliptic Group (tilted around +X by +obliquity)
+      eclipticGroup = new THREE.Group();
+      eclipticGroup.rotation.x = state.obliquity * DEG2RAD;
+      celestialGroup.add(eclipticGroup);
+
+      buildEclipticAndCardinals();
+      buildZodiacConstellations();
+      buildSun();
+      buildPlanets();
+      buildSunbeam();
+
+      // Initial astronomical placement
+      updateAstronomy(true);
+    }
+
+    // =========================================================================
+    // 6B. BUILT-IN 3D SOFTWARE CANVAS2D FALLBACK RENDERER (NO WEBGL REQUIRED)
+    // =========================================================================
+    function initFallback2D(container) {
+      const canvas = document.createElement('canvas');
+      canvas.style.width = '100%';
+      canvas.style.height = '100%';
+      canvas.style.cursor = 'grab';
+      container.appendChild(canvas);
+
+      const ctx = canvas.getContext('2d');
+      const stars = [];
+      for (let i = 0; i < 600; i++) {
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.acos(2 * Math.random() - 1);
+        const r = 160;
+        stars.push({
+          x: r * Math.sin(phi) * Math.cos(theta),
+          y: r * Math.cos(phi),
+          z: r * Math.sin(phi) * Math.sin(theta),
+          size: 0.6 + Math.random() * 1.3,
+          alpha: 0.35 + Math.random() * 0.65
+        });
+      }
+
+      // Pre-build equirectangular Earth texture pixel buffer for fast spherical UV mapping
+      const texW = 512, texH = 256;
+      const earthTexCanvas = createEarthCanvas(texW, texH);
+      const earthTexData = earthTexCanvas.getContext('2d').getImageData(0, 0, texW, texH).data;
+      const earthBufCanvas = document.createElement('canvas');
+      earthBufCanvas.width = 160;
+      earthBufCanvas.height = 160;
+
+      fallback2D = {
+        canvas,
+        ctx,
+        width: window.innerWidth,
+        height: window.innerHeight,
+        yaw: 0.65,
+        pitch: 0.38,
+        distance: 105.6, // 10% further back from 96
+        stars,
+        earthTexW: texW,
+        earthTexH: texH,
+        earthTexData,
+        earthBufCanvas,
+        earthBufCtx: earthBufCanvas.getContext('2d'),
+        dragging: false,
+        lastX: 0,
+        lastY: 0,
+        pinchDist: 0,
+        resize() {
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          this.width = window.innerWidth;
+          this.height = window.innerHeight;
+          this.canvas.width = Math.floor(this.width * dpr);
+          this.canvas.height = Math.floor(this.height * dpr);
+          this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+      };
+      fallback2D.resize();
+
+      // Mouse drag to orbit
+      canvas.addEventListener('mousedown', (e) => {
+        fallback2D.dragging = true;
+        fallback2D.lastX = e.clientX;
+        fallback2D.lastY = e.clientY;
+        canvas.style.cursor = 'grabbing';
+      });
+      window.addEventListener('mousemove', (e) => {
+        if (!fallback2D.dragging) return;
+        const dx = e.clientX - fallback2D.lastX;
+        const dy = e.clientY - fallback2D.lastY;
+        fallback2D.lastX = e.clientX;
+        fallback2D.lastY = e.clientY;
+        fallback2D.yaw -= dx * 0.007;
+        fallback2D.pitch = Math.max(-1.45, Math.min(1.45, fallback2D.pitch + dy * 0.007));
+      });
+      window.addEventListener('mouseup', () => {
+        fallback2D.dragging = false;
+        canvas.style.cursor = 'grab';
+      });
+
+      // Wheel zoom
+      canvas.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        fallback2D.distance = Math.max(22, Math.min(175, fallback2D.distance + e.deltaY * 0.06));
+      }, { passive: false });
+
+      // Touch orbit & pinch zoom
+      canvas.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 1) {
+          fallback2D.dragging = true;
+          fallback2D.lastX = e.touches[0].clientX;
+          fallback2D.lastY = e.touches[0].clientY;
+        } else if (e.touches.length === 2) {
+          fallback2D.dragging = false;
+          const dx = e.touches[0].clientX - e.touches[1].clientX;
+          const dy = e.touches[0].clientY - e.touches[1].clientY;
+          fallback2D.pinchDist = Math.hypot(dx, dy);
+        }
+      }, { passive: true });
+      canvas.addEventListener('touchmove', (e) => {
+        if (e.touches.length === 1 && fallback2D.dragging) {
+          const dx = e.touches[0].clientX - fallback2D.lastX;
+          const dy = e.touches[0].clientY - fallback2D.lastY;
+          fallback2D.lastX = e.touches[0].clientX;
+          fallback2D.lastY = e.touches[0].clientY;
+          fallback2D.yaw -= dx * 0.008;
+          fallback2D.pitch = Math.max(-1.45, Math.min(1.45, fallback2D.pitch + dy * 0.008));
+        } else if (e.touches.length === 2) {
+          const dx = e.touches[0].clientX - e.touches[1].clientX;
+          const dy = e.touches[0].clientY - e.touches[1].clientY;
+          const dist = Math.hypot(dx, dy);
+          if (fallback2D.pinchDist > 0) {
+            fallback2D.distance = Math.max(22, Math.min(175, fallback2D.distance - (dist - fallback2D.pinchDist) * 0.25));
+          }
+          fallback2D.pinchDist = dist;
+        }
+      }, { passive: true });
+      canvas.addEventListener('touchend', () => {
+        fallback2D.dragging = false;
+        fallback2D.pinchDist = 0;
+      });
+    }
+
+    function renderFallback2D() {
+      const fb = fallback2D;
+      const ctx = fb.ctx;
+      const w = fb.width;
+      const h = fb.height;
+
+      // Clear deep space background
+      ctx.fillStyle = '#020617';
+      ctx.fillRect(0, 0, w, h);
+
+      // Camera basis in right-handed 3D space
+      const cp = Math.cos(fb.pitch), sp = Math.sin(fb.pitch);
+      const cy = Math.cos(fb.yaw), sy = Math.sin(fb.yaw);
+      const camX = fb.distance * cp * sy;
+      const camY = fb.distance * sp;
+      const camZ = fb.distance * cp * cy;
+
+      const fx = -camX / fb.distance, fy = -camY / fb.distance, fz = -camZ / fb.distance;
+      // right = normalize(forward x up(0,1,0)) = (-fz, 0, fx)
+      const rLen = Math.hypot(-fz, fx) || 1;
+      const rx = -fz / rLen, ry = 0, rz = fx / rLen;
+      // up = right x forward
+      const ux = ry * fz - rz * fy;
+      const uy = rz * fx - rx * fz;
+      const uz = rx * fy - ry * fx;
+
+      const focal = (h * 0.5) / Math.tan(24 * DEG2RAD);
+
+      const project = (x, y, z) => {
+        const dx = x - camX, dy = y - camY, dz = z - camZ;
+        const vz = dx * fx + dy * fy + dz * fz;
+        if (vz <= 1.0) return null;
+        const vx = dx * rx + dy * ry + dz * rz;
+        const vy = dx * ux + dy * uy + dz * uz;
+        return {
+          x: w * 0.5 + (vx / vz) * focal,
+          y: h * 0.5 - (vy / vz) * focal,
+          z: vz,
+          scale: focal / vz
+        };
+      };
+
+      const diurnalAngle = (state.siderealHour / 24.0) * Math.PI * 2;
+      const celRotY = state.frameMode === 'celestial' ? -diurnalAngle : 0;
+      const earthRotY = state.frameMode === 'earth' ? diurnalAngle : 0;
+      const eps = state.obliquity * DEG2RAD;
+      const cosE = Math.cos(eps), sinE = Math.sin(eps);
+      const cosC = Math.cos(celRotY), sinC = Math.sin(celRotY);
+
+      const celToWorld = (v) => ({
+        x: v.x * cosC + v.z * sinC,
+        y: v.y,
+        z: -v.x * sinC + v.z * cosC
+      });
+
+      const eclToWorld = (v) => {
+        const y1 = v.y * cosE - v.z * sinE;
+        const z1 = v.y * sinE + v.z * cosE;
+        return {
+          x: v.x * cosC + z1 * sinC,
+          y: y1,
+          z: -v.x * sinC + z1 * cosC
+        };
+      };
+
+      const drawPolyline = (pts, strokeStyle, lineWidth = 1) => {
+        ctx.beginPath();
+        let started = false;
+        for (let i = 0; i < pts.length; i++) {
+          const p = project(pts[i].x, pts[i].y, pts[i].z);
+          if (!p) { started = false; continue; }
+          if (!started) { ctx.moveTo(p.x, p.y); started = true; }
+          else ctx.lineTo(p.x, p.y);
+        }
+        ctx.strokeStyle = strokeStyle;
+        ctx.lineWidth = lineWidth;
+        ctx.stroke();
+      };
+
+      const drawPillLabel = (text, p, color, bg = 'rgba(15,23,42,0.72)') => {
+        if (!p) return;
+        ctx.font = '600 11px Inter, "Noto Sans TC", sans-serif';
+        const tw = ctx.measureText(text).width;
+        const bx = p.x - tw / 2 - 6;
+        const by = p.y - 9;
+        ctx.fillStyle = bg;
+        ctx.fillRect(bx, by, tw + 12, 18);
+        ctx.fillStyle = color;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, p.x, p.y);
+      };
+
+      // 1. Background Starfield
+      for (const s of fb.stars) {
+        const p = project(s.x, s.y, s.z);
+        if (!p) continue;
+        ctx.fillStyle = `rgba(226, 232, 240, ${s.alpha})`;
+        ctx.fillRect(p.x, p.y, s.size, s.size);
+      }
+
+      // 2. Celestial Sphere Grid & Celestial Equator
+      if (state.layers.grid) {
+        for (let ra = 0; ra < 360; ra += 30) {
+          const pts = [];
+          for (let dec = -90; dec <= 90; dec += 10) {
+            pts.push(celToWorld(sphericalToCartesian(ra, dec, R_SPHERE)));
+          }
+          drawPolyline(pts, 'rgba(56, 189, 248, 0.16)', 1);
+        }
+        [-60, -30, 30, 60].forEach((dec) => {
+          const pts = [];
+          for (let ra = 0; ra <= 360; ra += 10) {
+            pts.push(celToWorld(sphericalToCartesian(ra, dec, R_SPHERE)));
+          }
+          drawPolyline(pts, 'rgba(56, 189, 248, 0.16)', 1);
+        });
+        // Celestial Equator
+        const eqPts = [];
+        for (let ra = 0; ra <= 360; ra += 5) {
+          eqPts.push(celToWorld(sphericalToCartesian(ra, 0, R_SPHERE)));
+        }
+        drawPolyline(eqPts, 'rgba(34, 211, 238, 0.85)', 2.2);
+        const eqLblPos = celToWorld(sphericalToCartesian(315, -4, R_SPHERE + 2));
+        drawPillLabel(
+          state.lang === 'zh' ? '天球赤道' : 'Celestial Equator',
+          project(eqLblPos.x, eqLblPos.y, eqLblPos.z),
+          '#67e8f9'
+        );
+      }
+
+      // 3. Ecliptic & 4 Cardinal Points
+      if (state.layers.ecliptic) {
+        const eclPts = [];
+        for (let lon = 0; lon <= 360; lon += 5) {
+          eclPts.push(eclToWorld(sphericalToCartesian(lon, 0, R_SPHERE)));
+        }
+        drawPolyline(eclPts, 'rgba(245, 158, 11, 0.9)', 2.4);
+
+        const cardinals = [
+          { lon: 0,   zh: '春分點 ♈', en: 'Vernal Equinox ♈',   color: '#4ade80' },
+          { lon: 90,  zh: '夏至點 ♋', en: 'Summer Solstice ♋',  color: '#fbbf24' },
+          { lon: 180, zh: '秋分點 ♎', en: 'Autumnal Equinox ♎', color: '#fb923c' },
+          { lon: 270, zh: '冬至點 ♑', en: 'Winter Solstice ♑',  color: '#38bdf8' },
+        ];
+        cardinals.forEach((c) => {
+          const wp = eclToWorld(sphericalToCartesian(c.lon, 0, R_SPHERE));
+          const p = project(wp.x, wp.y, wp.z);
+          if (p) {
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+            ctx.fillStyle = c.color;
+            ctx.fill();
+          }
+          const lp = eclToWorld(sphericalToCartesian(c.lon, -11, R_SPHERE + 2));
+          drawPillLabel(state.lang === 'zh' ? c.zh : c.en, project(lp.x, lp.y, lp.z), c.color);
+        });
+      }
+
+      // 4. 12 Zodiac Constellations
+      if (state.layers.zodiac) {
+        ZODIAC_DATA.forEach((z) => {
+          const worldStars = z.stars.map(([dLon, dLat]) =>
+            eclToWorld(sphericalToCartesian(z.centerLon + dLon, dLat, R_SPHERE - 0.15))
+          );
+          const projStars = worldStars.map((ws) => project(ws.x, ws.y, ws.z));
+
+          ctx.strokeStyle = 'rgba(253, 224, 71, 0.55)';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          z.lines.forEach(([i, j]) => {
+            if (projStars[i] && projStars[j]) {
+              ctx.moveTo(projStars[i].x, projStars[i].y);
+              ctx.lineTo(projStars[j].x, projStars[j].y);
+            }
+          });
+          ctx.stroke();
+
+          projStars.forEach((p, idx) => {
+            if (!p) return;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, idx === 0 ? 2.6 : 1.9, 0, Math.PI * 2);
+            ctx.fillStyle = idx === 0 ? '#ffffff' : '#fef08a';
+            ctx.fill();
+          });
+
+          const lblW = eclToWorld(sphericalToCartesian(z.centerLon, 10.5, R_SPHERE + 1.2));
+          drawPillLabel(
+            state.lang === 'zh' ? `${z.zh} ${z.symbol}` : `${z.en} ${z.symbol}`,
+            project(lblW.x, lblW.y, lblW.z),
+            '#fef08a',
+            'rgba(30,27,15,0.72)'
+          );
+        });
+      }
+
+      // 5. Earth Rotation Axis (NCP / SCP)
+      if (state.layers.axis) {
+        drawPolyline(
+          [{ x: 0, y: -R_SPHERE - 5, z: 0 }, { x: 0, y: R_SPHERE + 5, z: 0 }],
+          'rgba(244, 63, 94, 0.85)',
+          2
+        );
+        drawPillLabel(
+          state.lang === 'zh' ? '天球北極 (NCP)' : 'North Celestial Pole (NCP)',
+          project(0, R_SPHERE + 8, 0),
+          '#fda4af'
+        );
+        drawPillLabel(
+          state.lang === 'zh' ? '天球南極 (SCP)' : 'South Celestial Pole (SCP)',
+          project(0, -R_SPHERE - 7, 0),
+          '#fda4af'
+        );
+      }
+
+      // Compute Sun World Position
+      const sunLambda = getSunEclipticLongitude(state.dayOfYear);
+      const sunWorld = eclToWorld(sphericalToCartesian(sunLambda, 0, R_SPHERE));
+      const sunLen = Math.hypot(sunWorld.x, sunWorld.y, sunWorld.z) || 1;
+      const sunDir = { x: sunWorld.x / sunLen, y: sunWorld.y / sunLen, z: sunWorld.z / sunLen };
+
+      // 6. Central Earth with Spherical UV Texture Mapping (Continents, Oceans & Terminator)
+      const earthProj = project(0, 0, 0);
+      if (earthProj) {
+        const er = Math.max(8, R_EARTH * earthProj.scale);
+        const bufSize = Math.max(48, Math.min(160, Math.ceil(er * 2)));
+        const bufCanvas = fb.earthBufCanvas;
+        if (bufCanvas.width !== bufSize || bufCanvas.height !== bufSize) {
+          bufCanvas.width = bufSize;
+          bufCanvas.height = bufSize;
+        }
+        const bCtx = fb.earthBufCtx;
+        const imgData = bCtx.createImageData(bufSize, bufSize);
+        const out = imgData.data;
+        const texData = fb.earthTexData;
+        const texW = fb.earthTexW;
+        const texH = fb.earthTexH;
+
+        const half = bufSize * 0.5;
+        const invR = 1.0 / half;
+        const cosEr = Math.cos(-earthRotY);
+        const sinEr = Math.sin(-earthRotY);
+        const inv2Pi = 1.0 / (Math.PI * 2);
+        const invPi = 1.0 / Math.PI;
+
+        // Per-pixel spherical UV texture mapping + real-time Lambertian solar shading
+        for (let py = 0; py < bufSize; py++) {
+          const ny = (half - py - 0.5) * invR;
+          const ny2 = ny * ny;
+          for (let px = 0; px < bufSize; px++) {
+            const nx = (px + 0.5 - half) * invR;
+            const r2 = nx * nx + ny2;
+            if (r2 > 1.0) continue;
+
+            const nz = Math.sqrt(1.0 - r2);
+            // Transform view-space normal (nx, ny, nz) to world-space normal
+            // Camera looks along (fx, fy, fz), so toward-camera axis is (-fx, -fy, -fz)
+            const wx = nx * rx + ny * ux - nz * fx;
+            const wy = nx * ry + ny * uy - nz * fy;
+            const wz = nx * rz + ny * uz - nz * fz;
+
+            // Rotate into Earth's local frame (inverse earthRotY)
+            const lx = wx * cosEr + wz * sinEr;
+            const ly = wy;
+            const lz = -wx * sinEr + wz * cosEr;
+
+            // Spherical (lon, lat) -> Equirectangular UV (u, v)
+            let u = 0.5 + Math.atan2(lz, lx) * inv2Pi;
+            if (u < 0) u += 1;
+            else if (u >= 1) u -= 1;
+            const v = 0.5 - Math.asin(Math.max(-1, Math.min(1, ly))) * invPi;
+
+            const tx = Math.min(texW - 1, Math.max(0, (u * texW) | 0));
+            const ty = Math.min(texH - 1, Math.max(0, (v * texH) | 0));
+            const tIdx = (ty * texW + tx) << 2;
+
+            // Solar illumination (Lambertian diffuse + night-side ambient floor)
+            const ndotl = wx * sunDir.x + wy * sunDir.y + wz * sunDir.z;
+            const shade = ndotl > 0 ? (0.24 + 0.92 * ndotl) : 0.24;
+
+            // Subtle atmospheric rim highlight
+            const rim = (1.0 - nz) * (1.0 - nz) * 0.22;
+
+            const oIdx = (py * bufSize + px) << 2;
+            out[oIdx]     = Math.min(255, texData[tIdx] * shade + 56 * rim);
+            out[oIdx + 1] = Math.min(255, texData[tIdx + 1] * shade + 189 * rim);
+            out[oIdx + 2] = Math.min(255, texData[tIdx + 2] * shade + 248 * rim);
+            out[oIdx + 3] = 255;
+          }
+        }
+
+        bCtx.putImageData(imgData, 0, 0);
+        ctx.drawImage(bufCanvas, earthProj.x - er, earthProj.y - er, er * 2, er * 2);
+
+        // Subtle atmospheric rim outline
+        ctx.beginPath();
+        ctx.arc(earthProj.x, earthProj.y, er, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.42)';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+      }
+
+      // 7. Sunbeam Ray & Subsolar Point
+      if (state.layers.sunbeam) {
+        const subPt = {
+          x: sunDir.x * (R_EARTH + 0.15),
+          y: sunDir.y * (R_EARTH + 0.15),
+          z: sunDir.z * (R_EARTH + 0.15)
+        };
+        drawPolyline([sunWorld, subPt], 'rgba(250, 204, 21, 0.75)', 1.8);
+        const sp = project(subPt.x, subPt.y, subPt.z);
+        if (sp) {
+          ctx.beginPath();
+          ctx.arc(sp.x, sp.y, 4, 0, Math.PI * 2);
+          ctx.fillStyle = '#fef08a';
+          ctx.fill();
+        }
+      }
+
+      // 8. Radiant Sun
+      const sunProj = project(sunWorld.x, sunWorld.y, sunWorld.z);
+      if (sunProj) {
+        const sr = Math.max(6, 2.2 * sunProj.scale);
+        const corona = ctx.createRadialGradient(sunProj.x, sunProj.y, sr * 0.3, sunProj.x, sunProj.y, sr * 3.5);
+        corona.addColorStop(0, 'rgba(255, 251, 235, 1)');
+        corona.addColorStop(0.35, 'rgba(245, 158, 11, 0.65)');
+        corona.addColorStop(1, 'rgba(245, 158, 11, 0)');
+        ctx.beginPath();
+        ctx.arc(sunProj.x, sunProj.y, sr * 3.5, 0, Math.PI * 2);
+        ctx.fillStyle = corona;
+        ctx.fill();
+
+        drawPillLabel(
+          state.lang === 'zh' ? '太陽 ☉' : 'Sun ☉',
+          { x: sunProj.x, y: sunProj.y - sr - 14 },
+          '#fde047'
+        );
+      }
+
+      // 9. Five Classical Planets & Geocentric Trails
+      if (state.layers.planets) {
+        PLANETS_DATA.forEach((p) => {
+          const spanDays = p.id === 'mercury' ? 24 : 45;
+          const trailPts = [];
+          for (let i = 12; i >= 0; i--) {
+            const d = state.totalDays - (i / 12) * spanDays;
+            const v = computePlanetGeocentricDir(p, d).multiplyScalar(R_PLANET_SHELL);
+            trailPts.push(eclToWorld(v));
+          }
+          drawPolyline(trailPts, p.color, 1.2);
+
+          const curPos = trailPts[trailPts.length - 1];
+          const pp = project(curPos.x, curPos.y, curPos.z);
+          if (pp) {
+            const pr = Math.max(3.5, p.radius * pp.scale);
+            ctx.beginPath();
+            ctx.arc(pp.x, pp.y, pr, 0, Math.PI * 2);
+            ctx.fillStyle = p.color;
+            ctx.fill();
+            if (p.hasRing) {
+              ctx.beginPath();
+              ctx.ellipse(pp.x, pp.y, pr * 2.1, pr * 0.7, -0.35, 0, Math.PI * 2);
+              ctx.strokeStyle = '#fde68a';
+              ctx.lineWidth = 1.4;
+              ctx.stroke();
+            }
+            drawPillLabel(
+              state.lang === 'zh' ? p.zh : p.en,
+              { x: pp.x, y: pp.y - pr - 12 },
+              p.color
+            );
+          }
+        });
+      }
+    }
+
+    function buildStarfield() {
+      const count = 2200;
+      const positions = new Float32Array(count * 3);
+      const colors = new Float32Array(count * 3);
+      const palette = [
+        new THREE.Color(0xffffff),
+        new THREE.Color(0xbae6fd),
+        new THREE.Color(0xfef3c7),
+        new THREE.Color(0xc7d2fe),
+      ];
+
+      for (let i = 0; i < count; i++) {
+        const r = 130 + Math.random() * 220;
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.acos(2 * Math.random() - 1);
+        positions[i * 3]     = r * Math.sin(phi) * Math.cos(theta);
+        positions[i * 3 + 1] = r * Math.cos(phi);
+        positions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+
+        const col = palette[Math.floor(Math.random() * palette.length)];
+        const dim = 0.5 + Math.random() * 0.5;
+        colors[i * 3]     = col.r * dim;
+        colors[i * 3 + 1] = col.g * dim;
+        colors[i * 3 + 2] = col.b * dim;
+      }
+
+      const geom = new THREE.BufferGeometry();
+      geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      geom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+      const mat = new THREE.PointsMaterial({
+        size: 1.15,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.85,
+        depthWrite: false,
+      });
+      scene.add(new THREE.Points(geom, mat));
+    }
+
+    function buildEarth() {
+      earthGroup = new THREE.Group();
+      scene.add(earthGroup);
+
+      const earthGeom = new THREE.SphereGeometry(R_EARTH, 64, 48);
+      const earthMat = new THREE.MeshPhongMaterial({
+        map: createEarthTexture(),
+        specular: new THREE.Color(0x1e3a5f),
+        shininess: 18,
+      });
+      earthMesh = new THREE.Mesh(earthGeom, earthMat);
+      earthGroup.add(earthMesh);
+
+      // Subtle atmospheric rim halo around Earth
+      const atmoGeom = new THREE.SphereGeometry(R_EARTH * 1.045, 48, 32);
+      const atmoMat = new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0.14,
+        side: THREE.BackSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      earthGroup.add(new THREE.Mesh(atmoGeom, atmoMat));
+    }
+
+    function buildRotationAxis() {
+      axisGroup = new THREE.Group();
+      scene.add(axisGroup);
+
+      const axisLen = R_SPHERE * 2 + 10;
+      const rodGeom = new THREE.CylinderGeometry(0.11, 0.11, axisLen, 16);
+      const rodMat = new THREE.MeshBasicMaterial({
+        color: 0xf43f5e,
+        transparent: true,
+        opacity: 0.85,
+      });
+      axisGroup.add(new THREE.Mesh(rodGeom, rodMat));
+
+      // North arrow cone at top of Celestial Sphere
+      const coneGeom = new THREE.ConeGeometry(0.65, 2.0, 16);
+      const coneMat = new THREE.MeshBasicMaterial({ color: 0xfb7185 });
+      const northCone = new THREE.Mesh(coneGeom, coneMat);
+      northCone.position.set(0, R_SPHERE + 4.5, 0);
+      axisGroup.add(northCone);
+
+      // NCP & SCP Markers + Bilingual Labels
+      const poleDotGeom = new THREE.SphereGeometry(0.45, 16, 16);
+      const ncpDot = new THREE.Mesh(poleDotGeom, coneMat);
+      ncpDot.position.set(0, R_SPHERE, 0);
+      axisGroup.add(ncpDot);
+
+      const scpDot = new THREE.Mesh(poleDotGeom, coneMat);
+      scpDot.position.set(0, -R_SPHERE, 0);
+      axisGroup.add(scpDot);
+
+      const ncpLabel = createDynamicLabel(
+        (lang) => lang === 'zh' ? '天球北極 (NCP)' : 'North Celestial Pole (NCP)',
+        { color: '#fda4af', borderColor: 'rgba(244,63,94,0.6)', scale: 6.8 }
+      );
+      ncpLabel.position.set(0, R_SPHERE + 8.5, 0);
+      axisGroup.add(ncpLabel);
+
+      const scpLabel = createDynamicLabel(
+        (lang) => lang === 'zh' ? '天球南極 (SCP)' : 'South Celestial Pole (SCP)',
+        { color: '#fda4af', borderColor: 'rgba(244,63,94,0.6)', scale: 6.8 }
+      );
+      scpLabel.position.set(0, -R_SPHERE - 7.5, 0);
+      axisGroup.add(scpLabel);
+    }
+
+    function buildCelestialGridAndEquator() {
+      gridGroup = new THREE.Group();
+      celestialGroup.add(gridGroup);
+
+      // Faint translucent glass shell for spatial depth
+      const shellGeom = new THREE.SphereGeometry(R_SPHERE, 48, 32);
+      const shellMat = new THREE.MeshBasicMaterial({
+        color: 0x0ea5e9,
+        transparent: true,
+        opacity: 0.035,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      gridGroup.add(new THREE.Mesh(shellGeom, shellMat));
+
+      const gridLineMat = new THREE.LineBasicMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0.16,
+      });
+
+      // Right Ascension Meridians every 2 hours (30°)
+      for (let raDeg = 0; raDeg < 360; raDeg += 30) {
+        const pts = [];
+        for (let dec = -90; dec <= 90; dec += 5) {
+          pts.push(sphericalToCartesian(raDeg, dec, R_SPHERE));
+        }
+        const geom = new THREE.BufferGeometry().setFromPoints(pts);
+        gridGroup.add(new THREE.Line(geom, gridLineMat));
+      }
+
+      // Declination Parallels (-60°, -30°, +30°, +60°)
+      [-60, -30, 30, 60].forEach((dec) => {
+        const pts = [];
+        for (let raDeg = 0; raDeg <= 360; raDeg += 5) {
+          pts.push(sphericalToCartesian(raDeg, dec, R_SPHERE));
+        }
+        const geom = new THREE.BufferGeometry().setFromPoints(pts);
+        gridGroup.add(new THREE.Line(geom, gridLineMat));
+      });
+
+      // Bright Cyan Glowing Celestial Equator Ring (δ = 0°)
+      const eqTorusGeom = new THREE.TorusGeometry(R_SPHERE, 0.16, 12, 128);
+      const eqTorusMat = new THREE.MeshBasicMaterial({
+        color: 0x22d3ee,
+        transparent: true,
+        opacity: 0.9,
+      });
+      const eqRing = new THREE.Mesh(eqTorusGeom, eqTorusMat);
+      eqRing.rotation.x = Math.PI / 2; // Lie in XZ plane
+      gridGroup.add(eqRing);
+
+      // Celestial Equator Label
+      const eqLabel = createDynamicLabel(
+        (lang) => lang === 'zh' ? '天球赤道' : 'Celestial Equator',
+        { color: '#67e8f9', borderColor: 'rgba(34,211,238,0.55)', scale: 5.8 }
+      );
+      eqLabel.position.copy(sphericalToCartesian(315, -4, R_SPHERE + 1.8));
+      gridGroup.add(eqLabel);
+    }
+
+    function buildEclipticAndCardinals() {
+      eclipticRingGroup = new THREE.Group();
+      eclipticGroup.add(eclipticRingGroup);
+
+      // Bright Amber/Gold Glowing Ecliptic Ring
+      const eclTorusGeom = new THREE.TorusGeometry(R_SPHERE, 0.2, 12, 128);
+      const eclTorusMat = new THREE.MeshBasicMaterial({
+        color: 0xf59e0b,
+        transparent: true,
+        opacity: 0.95,
+      });
+      const eclRing = new THREE.Mesh(eclTorusGeom, eclTorusMat);
+      eclRing.rotation.x = Math.PI / 2; // Lie in eclipticGroup's local XZ plane
+      eclipticRingGroup.add(eclRing);
+
+      // Subtle dashed zodiac boundary ticks every 30° along ecliptic
+      const tickMat = new THREE.LineBasicMaterial({
+        color: 0xfbbf24,
+        transparent: true,
+        opacity: 0.35,
+      });
+      for (let lon = 0; lon < 360; lon += 30) {
+        const p1 = sphericalToCartesian(lon, -8, R_SPHERE);
+        const p2 = sphericalToCartesian(lon, 8, R_SPHERE);
+        const g = new THREE.BufferGeometry().setFromPoints([p1, p2]);
+        eclipticRingGroup.add(new THREE.Line(g, tickMat));
+      }
+
+      // 4 Cardinal Points: Equinoxes & Solstices
+      const cardinals = [
+        { lon: 0,   zh: '春分點 ♈', en: 'Vernal Equinox ♈',   color: '#4ade80' },
+        { lon: 90,  zh: '夏至點 ♋', en: 'Summer Solstice ♋',  color: '#fbbf24' },
+        { lon: 180, zh: '秋分點 ♎', en: 'Autumnal Equinox ♎', color: '#fb923c' },
+        { lon: 270, zh: '冬至點 ♑', en: 'Winter Solstice ♑',  color: '#38bdf8' },
+      ];
+
+      cardinals.forEach((c) => {
+        const pos = sphericalToCartesian(c.lon, 0, R_SPHERE);
+        const dot = new THREE.Mesh(
+          new THREE.SphereGeometry(0.55, 16, 16),
+          new THREE.MeshBasicMaterial({ color: c.color })
+        );
+        dot.position.copy(pos);
+        eclipticRingGroup.add(dot);
+
+        const label = createDynamicLabel(
+          (lang) => lang === 'zh' ? c.zh : c.en,
+          { color: c.color, borderColor: 'rgba(245,158,11,0.5)', scale: 6.2 }
+        );
+        label.position.copy(sphericalToCartesian(c.lon, -11.5, R_SPHERE + 2.2));
+        eclipticRingGroup.add(label);
+      });
+    }
+
+    function buildZodiacConstellations() {
+      zodiacGroup = new THREE.Group();
+      eclipticGroup.add(zodiacGroup);
+
+      const starGlowTex = createGlowTexture('rgba(255,255,255,1)', 'rgba(253,224,71,0.45)');
+      const lineMat = new THREE.LineBasicMaterial({
+        color: 0xfde047,
+        transparent: true,
+        opacity: 0.6,
+      });
+
+      ZODIAC_DATA.forEach((z) => {
+        const starPositions = z.stars.map(([dLon, dLat]) =>
+          sphericalToCartesian(z.centerLon + dLon, dLat, R_SPHERE - 0.15)
+        );
+
+        // Constellation connecting lines
+        const linePts = [];
+        z.lines.forEach(([i, j]) => {
+          linePts.push(starPositions[i], starPositions[j]);
+        });
+        const lineGeom = new THREE.BufferGeometry().setFromPoints(linePts);
+        zodiacGroup.add(new THREE.LineSegments(lineGeom, lineMat));
+
+        // Bright star sprites
+        starPositions.forEach((p, idx) => {
+          const spriteMat = new THREE.SpriteMaterial({
+            map: starGlowTex,
+            color: idx === 0 ? 0xffffff : 0xfef08a,
+            transparent: true,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          });
+          const s = new THREE.Sprite(spriteMat);
+          const sz = idx === 0 ? 2.1 : 1.5;
+          s.scale.set(sz, sz, 1);
+          s.position.copy(p);
+          zodiacGroup.add(s);
+        });
+
+        // Floating bilingual zodiac label above the constellation
+        const lbl = createDynamicLabel(
+          (lang) => lang === 'zh' ? `${z.zh} ${z.symbol}` : `${z.en} ${z.symbol}`,
+          {
+            color: '#fef08a',
+            bgColor: 'rgba(30, 27, 15, 0.7)',
+            borderColor: 'rgba(250, 204, 21, 0.45)',
+            fontSize: 26,
+            scale: 5.2
+          }
+        );
+        lbl.position.copy(sphericalToCartesian(z.centerLon, 10.5, R_SPHERE + 1.2));
+        zodiacGroup.add(lbl);
+      });
+    }
+
+    function buildSun() {
+      sunGroup = new THREE.Group();
+      eclipticGroup.add(sunGroup);
+
+      // Core Sun sphere
+      const sunGeom = new THREE.SphereGeometry(2.1, 32, 32);
+      const sunMat = new THREE.MeshBasicMaterial({ color: 0xfffbeb });
+      sunMesh = new THREE.Mesh(sunGeom, sunMat);
+      sunGroup.add(sunMesh);
+
+      // Corona glow sprite
+      const coronaTex = createGlowTexture('rgba(255,250,205,1)', 'rgba(245,158,11,0.55)');
+      const coronaMat = new THREE.SpriteMaterial({
+        map: coronaTex,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const corona = new THREE.Sprite(coronaMat);
+      corona.scale.set(11.5, 11.5, 1);
+      sunGroup.add(corona);
+
+      // Sun label
+      const sunLabel = createDynamicLabel(
+        (lang) => lang === 'zh' ? '太陽 ☉' : 'Sun ☉',
+        { color: '#fde047', borderColor: 'rgba(250,204,21,0.7)', scale: 5.2 }
+      );
+      sunLabel.position.set(0, 4.2, 0);
+      sunGroup.add(sunLabel);
+    }
+
+    function buildPlanets() {
+      planetsGroup = new THREE.Group();
+      eclipticGroup.add(planetsGroup);
+
+      PLANETS_DATA.forEach((p) => {
+        const pGroup = new THREE.Group();
+
+        // Planet glowing orb
+        const mesh = new THREE.Mesh(
+          new THREE.SphereGeometry(p.radius, 24, 24),
+          new THREE.MeshBasicMaterial({ color: p.color })
+        );
+        pGroup.add(mesh);
+
+        // Soft aura sprite
+        const glowTex = createGlowTexture('rgba(255,255,255,0.9)', p.color);
+        const aura = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: glowTex,
+          transparent: true,
+          opacity: 0.75,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        }));
+        aura.scale.set(p.radius * 4.5, p.radius * 4.5, 1);
+        pGroup.add(aura);
+
+        // Saturn's Ring
+        if (p.hasRing) {
+          const ringGeom = new THREE.RingGeometry(p.radius * 1.35, p.radius * 2.25, 32);
+          const ringMat = new THREE.MeshBasicMaterial({
+            color: 0xfde68a,
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: 0.85,
+          });
+          const ring = new THREE.Mesh(ringGeom, ringMat);
+          ring.rotation.x = Math.PI / 2.6;
+          ring.rotation.y = 0.4;
+          pGroup.add(ring);
+        }
+
+        // Bilingual Label
+        const lbl = createDynamicLabel(
+          (lang) => lang === 'zh' ? p.zh : p.en,
+          { color: p.color, borderColor: 'rgba(148,163,184,0.4)', fontSize: 24, scale: 4.3 }
+        );
+        lbl.position.set(0, p.radius + 2.1, 0);
+        pGroup.add(lbl);
+
+        planetsGroup.add(pGroup);
+
+        // Projected geocentric trail line (past 45 days on celestial sphere)
+        const trailGeom = new THREE.BufferGeometry();
+        const trailMat = new THREE.LineBasicMaterial({
+          color: p.color,
+          transparent: true,
+          opacity: 0.45,
+        });
+        const trailLine = new THREE.Line(trailGeom, trailMat);
+        planetsGroup.add(trailLine);
+
+        planetMeshes[p.id] = { group: pGroup, trailLine, data: p };
+      });
+    }
+
+    function buildSunbeam() {
+      sunbeamGroup = new THREE.Group();
+      scene.add(sunbeamGroup);
+
+      // Golden ray connecting Sun to Earth's subsolar point
+      const geom = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(R_SPHERE, 0, 0),
+        new THREE.Vector3(R_EARTH, 0, 0),
+      ]);
+      const mat = new THREE.LineBasicMaterial({
+        color: 0xfacc15,
+        transparent: true,
+        opacity: 0.75,
+      });
+      sunbeamLine = new THREE.Line(geom, mat);
+      sunbeamGroup.add(sunbeamLine);
+
+      // Glowing Subsolar Point marker on Earth's surface
+      const subGeom = new THREE.SphereGeometry(0.32, 16, 16);
+      const subMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+      subsolarMarker = new THREE.Mesh(subGeom, subMat);
+      sunbeamGroup.add(subsolarMarker);
+    }
+
+    // =========================================================================
+    // 7. REAL-TIME ASTRONOMY & TELEMETRY UPDATE
+    // =========================================================================
+    const _sunWorldPos = new THREE.Vector3();
+    const _subsolarPos = new THREE.Vector3();
+
+    function updateAstronomy(updateTrails = false) {
+      const sunLambda = getSunEclipticLongitude(state.dayOfYear);
+
+      // In Canvas2D software fallback mode, rendering reads state directly each frame
+      if (isFallback2D) {
+        updateHUD(sunLambda);
+        return;
+      }
+
+      // 1. Update obliquity tilt of Ecliptic Group
+      eclipticGroup.rotation.x = state.obliquity * DEG2RAD;
+
+      // 2. Position Sun along Ecliptic
+      const sunLocalPos = sphericalToCartesian(sunLambda, 0, R_SPHERE);
+      sunGroup.position.copy(sunLocalPos);
+
+      // 3. Position 5 Planets via geocentric projection onto Celestial Sphere
+      PLANETS_DATA.forEach((p) => {
+        const entry = planetMeshes[p.id];
+        const dir = computePlanetGeocentricDir(p, state.totalDays);
+        entry.group.position.copy(dir).multiplyScalar(R_PLANET_SHELL);
+
+        // Update 45-day geocentric trail arc when day changes
+        if (updateTrails) {
+          const pts = [];
+          const spanDays = p.id === 'mercury' ? 24 : 45;
+          const steps = 18;
+          for (let i = steps; i >= 0; i--) {
+            const d = state.totalDays - (i / steps) * spanDays;
+            pts.push(computePlanetGeocentricDir(p, d).multiplyScalar(R_PLANET_SHELL));
+          }
+          entry.trailLine.geometry.setFromPoints(pts);
+        }
+      });
+
+      // 4. Apply Reference Frame Rotation (Diurnal Motion)
+      const diurnalAngle = (state.siderealHour / 24.0) * Math.PI * 2;
+      if (state.frameMode === 'celestial') {
+        // Geocentric Apparent Motion: Earth stationary, Celestial Sphere rotates East -> West (-Y)
+        earthGroup.rotation.y = 0;
+        celestialGroup.rotation.y = -diurnalAngle;
+      } else {
+        // Earth Rotation Mode: Celestial Sphere fixed, Earth rotates West -> East (+Y)
+        celestialGroup.rotation.y = 0;
+        earthGroup.rotation.y = diurnalAngle;
+      }
+
+      // 5. Sync Directional Sunlight & Sunbeam Ray with Sun's World Position
+      scene.updateMatrixWorld(true);
+      sunGroup.getWorldPosition(_sunWorldPos);
+      sunLight.position.copy(_sunWorldPos);
+
+      _subsolarPos.copy(_sunWorldPos).normalize().multiplyScalar(R_EARTH + 0.08);
+      subsolarMarker.position.copy(_subsolarPos);
+
+      const posAttr = sunbeamLine.geometry.attributes.position;
+      posAttr.setXYZ(0, _sunWorldPos.x, _sunWorldPos.y, _sunWorldPos.z);
+      posAttr.setXYZ(1, _subsolarPos.x, _subsolarPos.y, _subsolarPos.z);
+      posAttr.needsUpdate = true;
+
+      // 6. Update Live Telemetry HUD
+      updateHUD(sunLambda);
+    }
+
+    function updateHUD(sunLambda) {
+      const { raHours, decDeg } = getSolarEquatorialCoords(sunLambda, state.obliquity);
+      const t = I18N[state.lang];
+
+      const dateStr = formatDayOfYear(state.dayOfYear, state.lang);
+      document.getElementById('hud-date').textContent = dateStr;
+      document.getElementById('val-date').textContent = `${dateStr} (Day ${Math.round(state.dayOfYear)})`;
+
+      const decSign = decDeg >= 0 ? '+' : '';
+      document.getElementById('hud-dec').textContent = `${decSign}${decDeg.toFixed(2)}°`;
+
+      const raH = Math.floor(raHours);
+      const raM = Math.floor((raHours - raH) * 60);
+      document.getElementById('hud-ra').textContent =
+        `${String(raH).padStart(2, '0')}h ${String(raM).padStart(2, '0')}m`;
+
+      let subLatStr;
+      if (Math.abs(decDeg) < 0.05) {
+        subLatStr = `0.0° (${t.equatorLat})`;
+      } else {
+        const hemi = decDeg > 0 ? t.north : t.south;
+        subLatStr = state.lang === 'zh'
+          ? `${hemi} ${Math.abs(decDeg).toFixed(1)}°`
+          : `${Math.abs(decDeg).toFixed(1)}° ${hemi}`;
+      }
+      document.getElementById('hud-subsolar').textContent = subLatStr;
+
+      // Current Sun Zodiac Sign (each 30° sector from 0° = Aries)
+      const zIdx = Math.floor((((sunLambda % 360) + 360) % 360) / 30) % 12;
+      const z = ZODIAC_DATA[zIdx];
+      document.getElementById('hud-zodiac').textContent =
+        state.lang === 'zh' ? `${z.zh} ${z.symbol}` : `${z.en} ${z.symbol}`;
+
+      // Update Sidereal Time display
+      const sh = Math.floor(state.siderealHour) % 24;
+      const sm = Math.floor((state.siderealHour - Math.floor(state.siderealHour)) * 60);
+      document.getElementById('val-time').textContent =
+        `${String(sh).padStart(2, '0')}:${String(sm).padStart(2, '0')}`;
+    }
+
+    // =========================================================================
+    // 8. UI EVENT HANDLERS & BILINGUAL ENGINE
+    // =========================================================================
+    let quizAnswersVisible = false;
+    const QUIZ = {
+      zh: {
+        q1: '按「春分」（Day 80），右下角 HUD 的太陽赤緯 δ 最接近哪一個？',
+        q1a: '約 0°',
+        q1b: '約 +23.44°',
+        q1c: '約 −23.44°',
+        q1d: '約 +90°',
+        q1ans: '選 A。春分時太陽在天球赤道，$\\sin\\delta_\\odot = \\sin\\varepsilon\\sin\\lambda$，黃經約 0°，所以 $\\delta \\approx 0^\\circ$，直射赤道。',
+        q2: '只按「夏至」，先不要改其他滑桿。先寫下你預測的 HUD「太陽赤緯」和「太陽直射緯度」，再按按鈕核對。',
+        q2ans: '赤緯約 $+23.44^\\circ$，直射約北緯 23.4°，接近北回歸線。度數大小跟當時的黃赤交角相同。',
+        q3: '「天球轉動」和「地球自轉」分別是誰在動？',
+        q3a: '天球轉動：地球不動、天球由東向西轉；地球自轉：天球不動、地球由西向東轉',
+        q3b: '兩種模式都只轉動黃道星座，地球和天球都不轉',
+        q3c: '地球自轉模式會把黃赤交角改成 0°',
+        q3d: '天球轉動模式會把日期鎖定在春分',
+        q3ans: '選 A。兩種模式看到的相對運動相同：天球模式是天球西行，地球模式是地球東轉。黃赤交角和日期都不會因此改變。',
+        q4: '比較「夏至」和「冬至」。先預測兩次 HUD 太陽赤緯的正負，以及直射點在北緯還是南緯，再分別按這兩個按鈕核對。',
+        q4ans: '夏至赤緯為正、直射北緯；冬至赤緯為負、直射南緯。兩邊的度數大小都約等於黃赤交角。',
+        q5: '把「黃赤交角」滑到 0°，再在「春分」和「夏至」之間切換。太陽赤緯會怎樣？',
+        q5a: '全年都約 0°，直射點不再南北移動',
+        q5b: '夏至變成 +45°',
+        q5c: '赤經變成 24h，赤緯維持 +23.44°',
+        q5d: '五大行星從天球上消失',
+        q5ans: '選 A。$\\sin\\delta_\\odot = \\sin\\varepsilon\\sin\\lambda$。$\\varepsilon = 0^\\circ$ 時，不論黃經是多少，赤緯都是 0°，所以沒有四季的直射點遷移。'
+      },
+      en: {
+        q1: 'Press Vernal (day 80). Which value is closest to the HUD solar declination δ?',
+        q1a: 'About 0°',
+        q1b: 'About +23.44°',
+        q1c: 'About −23.44°',
+        q1d: 'About +90°',
+        q1ans: 'A. At the vernal equinox the Sun is on the celestial equator. With ecliptic longitude near 0°, $\\delta \\approx 0^\\circ$ and the subsolar point is on the equator.',
+        q2: 'Press only Summer. Predict the HUD solar declination and subsolar latitude, then press the button and check.',
+        q2ans: 'Declination is about $+23.44^\\circ$, and the subsolar latitude is about 23.4° N, near the Tropic of Cancer. The size matches the obliquity slider.',
+        q3: 'In the two reference-frame modes, what actually turns?',
+        q3a: 'Celestial Rotates: Earth stays still and the sphere turns east to west. Earth Rotates: the sphere stays still and Earth turns west to east',
+        q3b: 'Both modes spin only the zodiac art; Earth and the sphere stay fixed',
+        q3c: 'Earth Rotates sets the obliquity to 0°',
+        q3d: 'Celestial Rotates locks the date at the vernal equinox',
+        q3ans: 'A. The relative motion matches: westward sky in celestial mode, eastward Earth in Earth mode. Obliquity and the date stay as you set them.',
+        q4: 'Compare Summer and Winter. Predict the sign of solar declination and whether the subsolar latitude is north or south, then press each button and read the HUD.',
+        q4ans: 'Summer declination is positive and the subsolar point is in the northern hemisphere. Winter declination is negative and the subsolar point is in the southern hemisphere. Both magnitudes are about equal to the obliquity.',
+        q5: 'Set obliquity to 0°, then switch between Vernal and Summer. What happens to solar declination?',
+        q5a: 'It stays near 0° all year, so the subsolar point no longer migrates north and south',
+        q5b: 'Summer becomes +45°',
+        q5c: 'Right ascension becomes 24h while declination stays +23.44°',
+        q5d: 'The five planets disappear from the sphere',
+        q5ans: 'A. $\\sin\\delta_\\odot = \\sin\\varepsilon\\sin\\lambda$. At $\\varepsilon = 0^\\circ$, declination is 0° for every ecliptic longitude, so the seasonal shift of the subsolar point disappears.'
+      }
+    };
+
+    function renderQuiz() {
+      const box = document.getElementById('quiz-list');
+      if (!box) return;
+      const L = QUIZ[state.lang];
+      const t = I18N[state.lang];
+      const choice = (id) => ['A', 'B', 'C', 'D'].map((letter) =>
+        `<label class="flex items-start gap-2 rounded-lg border border-slate-700 bg-slate-950 p-2 cursor-pointer text-slate-100">
+          <input type="radio" name="${id}" class="mt-1">
+          <span>${letter}. ${L[id + letter.toLowerCase()]}</span>
+        </label>`).join('');
+      const ans = (key) => quizAnswersVisible
+        ? `<div class="mt-2 text-xs rounded-lg border border-emerald-600/50 bg-emerald-950/50 text-emerald-50 p-2"><strong>${t.quizRef}</strong> ${L[key]}</div>`
+        : '';
+      box.innerHTML = [1, 2, 3, 4, 5].map((n) => {
+        const open = n === 2 || n === 4;
+        return `<div class="rounded-xl border border-slate-700 bg-slate-950/80 p-3 text-slate-100">
+          <p class="font-semibold mb-2">Q${n}. ${L['q' + n]}</p>
+          ${open ? '' : `<div class="grid gap-1.5">${choice('q' + n)}</div>`}
+          ${ans('q' + n + 'ans')}
+        </div>`;
+      }).join('');
+      const btn = document.getElementById('btn-quiz-answers');
+      if (btn) btn.textContent = quizAnswersVisible ? t.quizHide : t.quizShow;
+    }
+
+    function applyLanguage() {
+      const t = I18N[state.lang];
+      document.documentElement.lang = state.lang === 'zh' ? 'zh-Hant' : 'en';
+      document.getElementById('ui-title').textContent = t.title;
+      document.getElementById('ui-subtitle').textContent = t.subtitle;
+      document.getElementById('ui-badge').textContent = t.badge;
+      document.getElementById('ui-btn-steps').textContent = t.btnSteps;
+      document.getElementById('steps-title').textContent = t.stepsTitle;
+      document.getElementById('step-1').textContent = t.s1;
+      document.getElementById('step-2').textContent = t.s2;
+      document.getElementById('step-3').textContent = t.s3;
+      document.getElementById('step-4').textContent = t.s4;
+      document.getElementById('ui-btn-science').textContent = t.btnScience;
+      document.getElementById('ui-btn-quiz').textContent = t.btnQuiz;
+      document.getElementById('quiz-title').textContent = t.quizTitle;
+      document.getElementById('ui-btn-play').textContent = state.isPlaying ? t.btnPause : t.btnPlay;
+      document.getElementById('ui-btn-reset').textContent = t.btnReset;
+      document.getElementById('ui-label-frame').textContent = t.labelFrame;
+      document.getElementById('mode-celestial').textContent = t.modeCelestial;
+      document.getElementById('mode-earth').textContent = t.modeEarth;
+      document.getElementById('ui-label-speed').textContent = t.labelSpeed;
+      document.getElementById('ui-label-annual').textContent = t.labelAnnual;
+      document.getElementById('ui-label-day').textContent = t.labelDay;
+      document.getElementById('ui-label-time').textContent = t.labelTime;
+      document.getElementById('ui-label-obliquity').textContent = t.labelObliquity;
+      document.getElementById('ui-label-layers').textContent = t.labelLayers;
+      document.getElementById('ui-layer-zodiac').textContent = t.layerZodiac;
+      document.getElementById('ui-layer-grid').textContent = t.layerGrid;
+      document.getElementById('ui-layer-ecliptic').textContent = t.layerEcliptic;
+      document.getElementById('ui-layer-axis').textContent = t.layerAxis;
+      document.getElementById('ui-layer-planets').textContent = t.layerPlanets;
+      document.getElementById('ui-layer-sunbeam').textContent = t.layerSunbeam;
+      document.getElementById('ui-hint').textContent = t.hint;
+
+      document.getElementById('ui-hud-title').textContent = t.hudTitle;
+      document.getElementById('ui-hud-date-lbl').textContent = t.hudDate;
+      document.getElementById('ui-hud-dec-lbl').textContent = t.hudDec;
+      document.getElementById('ui-hud-ra-lbl').textContent = t.hudRa;
+      document.getElementById('ui-hud-subsolar-lbl').textContent = t.hudSubsolar;
+      document.getElementById('ui-hud-zodiac-lbl').textContent = t.hudZodiac;
+      document.getElementById('ui-modal-title').textContent = t.modalTitle;
+
+      // Preset buttons
+      document.querySelectorAll('.preset-day').forEach((btn, idx) => {
+        btn.textContent = t.presets[idx];
+      });
+
+      // Redraw all 3D sprite labels
+      dynamicLabels.forEach((item) => item.redraw(state.lang));
+
+      // Update modal content & re-typeset MathJax if modal is open
+      const modalBody = document.getElementById('modal-body');
+      modalBody.innerHTML = t.modalHTML;
+      if (!document.getElementById('science-modal').classList.contains('hidden')) {
+        typesetModalMath();
+      }
+
+      renderQuiz();
+      updateHUD(getSunEclipticLongitude(state.dayOfYear));
+    }
+
+    function typesetModalMath() {
+      if (window.MathJax && window.MathJax.typesetPromise) {
+        const modalBody = document.getElementById('modal-body');
+        window.MathJax.typesetClear && window.MathJax.typesetClear([modalBody]);
+        window.MathJax.typesetPromise([modalBody]).catch(() => {});
+      }
+    }
+
+    function closeOverlay(el) {
+      if (!el) return;
+      el.classList.add('hidden');
+      el.classList.remove('flex');
+    }
+    function openOverlay(el) {
+      if (!el) return;
+      el.classList.remove('hidden');
+      el.classList.add('flex');
+    }
+
+    function bindUIEvents() {
+      document.getElementById('btn-lang').addEventListener('click', () => {
+        state.lang = state.lang === 'zh' ? 'en' : 'zh';
+        applyLanguage();
+      });
+
+      const stepsModal = document.getElementById('modal-steps');
+      document.getElementById('btn-steps').addEventListener('click', () => openOverlay(stepsModal));
+      document.getElementById('btn-close-steps').addEventListener('click', () => closeOverlay(stepsModal));
+      stepsModal.addEventListener('click', (e) => { if (e.target === stepsModal) closeOverlay(stepsModal); });
+
+      const quizModal = document.getElementById('modal-quiz');
+      document.getElementById('btn-quiz').addEventListener('click', () => {
+        renderQuiz();
+        openOverlay(quizModal);
+        if (window.MathJax && window.MathJax.typesetPromise) {
+          window.MathJax.typesetPromise([quizModal]).catch(() => {});
+        }
+      });
+      document.getElementById('btn-close-quiz').addEventListener('click', () => closeOverlay(quizModal));
+      quizModal.addEventListener('click', (e) => { if (e.target === quizModal) closeOverlay(quizModal); });
+      document.getElementById('btn-quiz-answers').addEventListener('click', () => {
+        quizAnswersVisible = !quizAnswersVisible;
+        renderQuiz();
+        if (window.MathJax && window.MathJax.typesetPromise) {
+          window.MathJax.typesetPromise([quizModal]).catch(() => {});
+        }
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape') return;
+        [quizModal, stepsModal, document.getElementById('science-modal')].forEach(closeOverlay);
+      });
+
+      // Science Modal open/close
+      const modal = document.getElementById('science-modal');
+      document.getElementById('btn-science').addEventListener('click', () => {
+        document.getElementById('modal-body').innerHTML = I18N[state.lang].modalHTML;
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+        typesetModalMath();
+      });
+      document.getElementById('btn-close-modal').addEventListener('click', () => closeOverlay(modal));
+      modal.addEventListener('click', (e) => {
+        if (e.target === modal) closeOverlay(modal);
+      });
+
+      // Collapsible Control Panel (slides off to the left)
+      const panel = document.getElementById('control-panel');
+      document.getElementById('btn-toggle-panel').addEventListener('click', () => {
+        state.panelOpen = !state.panelOpen;
+        if (state.panelOpen) {
+          panel.classList.remove('-translate-x-[120%]', 'opacity-0', 'pointer-events-none');
+        } else {
+          panel.classList.add('-translate-x-[120%]', 'opacity-0', 'pointer-events-none');
+        }
+      });
+
+      // Auto-collapse panel on very narrow mobile screens initially for clear 3D view
+      if (window.innerWidth < 640) {
+        state.panelOpen = false;
+        panel.classList.add('-translate-x-[120%]', 'opacity-0', 'pointer-events-none');
+      }
+
+      // Play / Pause
+      document.getElementById('btn-play').addEventListener('click', () => {
+        state.isPlaying = !state.isPlaying;
+        document.getElementById('icon-play').classList.toggle('hidden', state.isPlaying);
+        document.getElementById('icon-pause').classList.toggle('hidden', !state.isPlaying);
+        document.getElementById('ui-btn-play').textContent =
+          state.isPlaying ? I18N[state.lang].btnPause : I18N[state.lang].btnPlay;
+      });
+
+      // Reset View & Default Parameters (10% further back)
+      document.getElementById('btn-reset').addEventListener('click', () => {
+        if (isFallback2D && fallback2D) {
+          fallback2D.yaw = 0.65;
+          fallback2D.pitch = 0.38;
+          fallback2D.distance = 105.6;
+        } else {
+          camera.position.set(57.2, 37.4, 74.8);
+          controls.target.set(0, 0, 0);
+          controls.update();
+        }
+        state.obliquity = 23.44;
+        document.getElementById('slider-obliquity').value = 23.44;
+        document.getElementById('val-obliquity').textContent = '23.44°';
+        updateAstronomy(true);
+      });
+
+      // Reference Frame Mode Toggle
+      const btnCel = document.getElementById('mode-celestial');
+      const btnEar = document.getElementById('mode-earth');
+      const setFrameUI = (mode) => {
+        state.frameMode = mode;
+        const activeCls = ['bg-sky-500/20', 'text-sky-300', 'border-sky-500/40'];
+        const idleCls   = ['text-slate-400', 'border-transparent'];
+        if (mode === 'celestial') {
+          btnCel.classList.add(...activeCls); btnCel.classList.remove(...idleCls);
+          btnEar.classList.remove(...activeCls); btnEar.classList.add(...idleCls);
+        } else {
+          btnEar.classList.add(...activeCls); btnEar.classList.remove(...idleCls);
+          btnCel.classList.remove(...activeCls); btnCel.classList.add(...idleCls);
+        }
+        updateAstronomy(false);
+      };
+      btnCel.addEventListener('click', () => setFrameUI('celestial'));
+      btnEar.addEventListener('click', () => setFrameUI('earth'));
+
+      // Rotation Speed Slider
+      document.getElementById('slider-speed').addEventListener('input', (e) => {
+        state.speed = parseFloat(e.target.value);
+        document.getElementById('val-speed').textContent = `${state.speed.toFixed(1)}x`;
+      });
+
+      // Auto Annual Motion Checkbox
+      document.getElementById('chk-annual').addEventListener('change', (e) => {
+        state.autoAnnual = e.target.checked;
+      });
+
+      // Day of Year Slider
+      document.getElementById('slider-day').addEventListener('input', (e) => {
+        const val = parseFloat(e.target.value);
+        const yearOffset = Math.floor((state.totalDays - 1) / 365) * 365;
+        state.dayOfYear = val;
+        state.totalDays = yearOffset + val;
+        updateAstronomy(true);
+      });
+
+      // Solstice & Equinox Presets
+      document.querySelectorAll('.preset-day').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const day = parseInt(btn.getAttribute('data-day'), 10);
+          const yearOffset = Math.floor((state.totalDays - 1) / 365) * 365;
+          state.dayOfYear = day;
+          state.totalDays = yearOffset + day;
+          document.getElementById('slider-day').value = day;
+          updateAstronomy(true);
+        });
+      });
+
+      // Sidereal Time Slider
+      document.getElementById('slider-time').addEventListener('input', (e) => {
+        state.siderealHour = parseFloat(e.target.value);
+        updateAstronomy(false);
+      });
+
+      // Obliquity Slider
+      document.getElementById('slider-obliquity').addEventListener('input', (e) => {
+        state.obliquity = parseFloat(e.target.value);
+        document.getElementById('val-obliquity').textContent = `${state.obliquity.toFixed(2)}°`;
+        updateAstronomy(false);
+      });
+
+      // Layer Visibility Toggles
+      const layerMap = {
+        'layer-zodiac':   { key: 'zodiac',   getGroup: () => zodiacGroup },
+        'layer-grid':     { key: 'grid',     getGroup: () => gridGroup },
+        'layer-ecliptic': { key: 'ecliptic', getGroup: () => eclipticRingGroup },
+        'layer-axis':     { key: 'axis',     getGroup: () => axisGroup },
+        'layer-planets':  { key: 'planets',  getGroup: () => planetsGroup },
+        'layer-sunbeam':  { key: 'sunbeam',  getGroup: () => sunbeamGroup },
+      };
+      Object.entries(layerMap).forEach(([id, cfg]) => {
+        document.getElementById(id).addEventListener('change', (e) => {
+          state.layers[cfg.key] = e.target.checked;
+          if (!isFallback2D) {
+            const grp = cfg.getGroup();
+            if (grp) grp.visible = e.target.checked;
+          }
+        });
+      });
+
+      // Responsive Resize
+      window.addEventListener('resize', () => {
+        if (isFallback2D && fallback2D) {
+          fallback2D.resize();
+        } else if (camera && renderer) {
+          camera.aspect = window.innerWidth / window.innerHeight;
+          camera.updateProjectionMatrix();
+          renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+      });
+    }
+
+    // =========================================================================
+    // 9. ANIMATION LOOP & SAFE INITIALIZATION
+    // =========================================================================
+    let lastTime = 0;
+    let trailRefreshAccum = 0;
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min((now - lastTime) / 1000, 0.1);
+      lastTime = now;
+
+      let needsTrailUpdate = false;
+
+      if (state.isPlaying && dt > 0) {
+        // Advance Sidereal Hour (at 1.0x speed, 1 full diurnal rotation takes ~24 seconds)
+        if (state.speed > 0) {
+          state.siderealHour = (state.siderealHour + dt * state.speed * 1.0) % 24.0;
+          document.getElementById('slider-time').value = state.siderealHour.toFixed(2);
+        }
+
+        // Optional Annual Drift (advances ~12 days per second at 1.0x)
+        if (state.autoAnnual) {
+          const dayStep = dt * Math.max(0.5, state.speed) * 12.0;
+          state.totalDays += dayStep;
+          state.dayOfYear = ((state.totalDays - 1) % 365) + 1;
+          document.getElementById('slider-day').value = Math.round(state.dayOfYear);
+
+          trailRefreshAccum += dt;
+          if (trailRefreshAccum > 0.12) {
+            needsTrailUpdate = true;
+            trailRefreshAccum = 0;
+          }
+        }
+
+        updateAstronomy(needsTrailUpdate);
+      }
+
+      if (isFallback2D) {
+        renderFallback2D();
+      } else {
+        controls.update();
+        renderer.render(scene, camera);
+      }
+    }
+
+    function showToast(msg) {
+      const box = document.getElementById('toast-box');
+      box.textContent = msg;
+      box.classList.remove('hidden');
+      setTimeout(() => box.classList.add('hidden'), 5000);
+    }
+
+    window.onload = function () {
+      try {
+        if (typeof THREE === 'undefined') {
+          throw new Error('Three.js failed to load. Please check your internet connection.');
+        }
+        initScene();
+        bindUIEvents();
+        applyLanguage();
+        lastTime = performance.now();
+        requestAnimationFrame(animate);
+      } catch (err) {
+        console.error(err);
+        showToast(err.message || 'Initialization error occurred.');
+      }
+    };
+  </script>
+</body>
+</html>
