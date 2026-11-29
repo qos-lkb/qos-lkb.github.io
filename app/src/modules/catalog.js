@@ -22,6 +22,28 @@ const global = window;
     };
     let contentNavKind = null;
 
+    function simulationTopicNavLabel(topicKey, topicInfo) {
+        const info = topicInfo || {};
+        let zh = String(info.label_zh || '').trim();
+        let en = String(info.label_en || '').trim();
+        if (topicKey === '__none__' || (!zh && !en)) {
+            return { zh: t('未分類單元', 'Uncategorized unit'), en: 'Uncategorized' };
+        }
+        return { zh: zh || en, en: en || zh };
+    }
+
+    /** Put 未分類單元 (__none__) last under each subject. */
+    function sortedSimulationTopicEntries(subInfo) {
+        const entries = Object.entries((subInfo && subInfo.topics) || {});
+        const named = [];
+        const none = [];
+        entries.forEach((pair) => {
+            if (pair[0] === '__none__') none.push(pair);
+            else named.push(pair);
+        });
+        return named.concat(none);
+    }
+
     const CONTENT_KIND = {
         notes: {
             subjectAttr: 'data-notes-subject',
@@ -167,8 +189,15 @@ const global = window;
         const exportUrl = resolveAssetUrl(item.export_url || item.url);
         const slug = item.slug || '';
         const previewRoute = slug ? ('/simulation/' + encodeURIComponent(slug)) : '';
-        const unitZh = item.topic_label_zh || '';
-        const unitEn = item.topic_label_en || '';
+        const uncategorizedTopic = !item.topic_label_zh && !item.topic_label_en
+            || item.topic_label_zh === '未分類單元'
+            || item.topic_label_en === 'Uncategorized';
+        const unitLabels = simulationTopicNavLabel(
+            uncategorizedTopic ? '__none__' : 'named',
+            { label_zh: item.topic_label_zh, label_en: item.topic_label_en }
+        );
+        const unitZh = unitLabels.zh;
+        const unitEn = unitLabels.en;
         const summary = lang === 'zh'
             ? (item.summary_zh || item.summary_en || '')
             : (item.summary_en || item.summary_zh || '');
@@ -204,8 +233,9 @@ const global = window;
     function topicSectionHtml(topicKey, tInfo, expanded) {
         const lang = getLang();
         const cards = (tInfo.items || []).map(cardHtmlFromItem).join('');
-        const hZh = tInfo.label_zh || '';
-        const hEn = tInfo.label_en || '';
+        const topicLabels = simulationTopicNavLabel(topicKey, tInfo);
+        const hZh = topicLabels.zh;
+        const hEn = topicLabels.en;
         const openClass = expanded ? 'open' : '';
         return `
             <section class="topic-panel bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden ${openClass}" data-topic-key="${escapeHtml(topicKey)}">
@@ -555,12 +585,11 @@ const global = window;
                     <svg class="w-4 h-4 rotate-icon ${first ? 'active' : ''}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
                 </button>
                 <div class="submenu bg-slate-950/50 rounded-lg mx-1 mb-1 ${first ? 'open' : ''}">`;
-            for (const [topicKey, topicInfo] of Object.entries(subInfo.topics || {})) {
+            for (const [topicKey, topicInfo] of sortedSimulationTopicEntries(subInfo)) {
                 const count = (topicInfo.items || []).length;
-                const tZh = topicInfo.label_zh || '';
-                const tEn = topicInfo.label_en || '';
+                const labels = simulationTopicNavLabel(topicKey, topicInfo);
                 html += `<button type="button" class="topic-nav-btn w-full text-left px-3 py-2 text-xs text-slate-400 hover:text-brand-300" data-cat="${escapeHtml(categoryId)}" data-topic="${escapeHtml(topicKey)}">
-                    ${escapeHtml(lang === 'zh' ? tZh : tEn)} ${count ? '(' + count + ')' : ''}
+                    ${escapeHtml(lang === 'zh' ? labels.zh : labels.en)} ${count ? '(' + count + ')' : ''}
                 </button>`;
             }
             html += '</div></div>';
@@ -624,15 +653,14 @@ const global = window;
                     <svg class="w-4 h-4 rotate-icon ${subOpen ? 'active' : ''}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
                 </button>
                 <div class="submenu bg-slate-950/50 rounded-lg mx-1 mb-1 ${subOpen ? 'open' : ''}">`;
-            for (const [topicKey, topicInfo] of Object.entries(subInfo.topics || {})) {
+            for (const [topicKey, topicInfo] of sortedSimulationTopicEntries(subInfo)) {
                 const items = topicInfo.items || [];
                 const count = items.length;
                 const topicOpen = subOpen && (!ctx || ctx.topicKey === topicKey);
-                const tZh = topicInfo.label_zh || '';
-                const tEn = topicInfo.label_en || '';
+                const labels = simulationTopicNavLabel(topicKey, topicInfo);
                 html += `<div class="notes-topic-block">
                     <button type="button" class="topic-nav-btn sim-topic-btn w-full text-left px-3 py-2 text-xs text-slate-400 hover:text-brand-300" data-sim-cat="${escapeHtml(categoryId)}" data-sim-topic="${escapeHtml(topicKey)}">
-                        ${escapeHtml(lang === 'zh' ? tZh : tEn)} ${count ? '(' + count + ')' : ''}
+                        ${escapeHtml(lang === 'zh' ? labels.zh : labels.en)} ${count ? '(' + count + ')' : ''}
                     </button>
                     <div class="notes-nav-list ${topicOpen ? 'open' : ''}">
                         ${items.map((item, idx) => {
@@ -661,12 +689,14 @@ const global = window;
                 const icon = btn.querySelector('.rotate-icon');
                 submenu?.classList.toggle('open');
                 icon?.classList.toggle('active');
+                showCategory(btn.dataset.simCat, null);
             };
         });
         document.querySelectorAll('.sim-topic-btn').forEach((btn) => {
             btn.onclick = (e) => {
                 e.stopPropagation();
                 btn.nextElementSibling?.classList.toggle('open');
+                showCategory(btn.dataset.simCat, btn.dataset.simTopic);
             };
         });
         document.querySelectorAll('.sim-nav-btn[data-slug]').forEach((btn) => {
@@ -749,8 +779,9 @@ const global = window;
 
         let bodyHtml = '';
         if (topicKey == null) {
-            const sections = Object.keys(sub.topics).map((tk, i) => {
-                const filtered = filterTopicInfo(sub.topics[tk]);
+            const sections = sortedSimulationTopicEntries(sub).map((pair, i) => {
+                const [tk, tInfo] = pair;
+                const filtered = filterTopicInfo(tInfo);
                 if (!(filtered.items || []).length && (simFilterQuery || simFilterTag)) return '';
                 return topicSectionHtml(tk, filtered, i === 0);
             }).filter(Boolean).join('');
@@ -940,7 +971,7 @@ const global = window;
                 renderContentNav('flashcards', opts.activeSlug || null, opts.subjectId, opts.topicId);
                 showContentTopic('flashcards', opts.subjectId, opts.topicId);
             } else {
-                renderNav();
+                renderSimulationsNav(null);
                 const firstKey = Object.keys(subjectData)[0];
                 if (firstKey) {
                     showCategory(firstKey.toLowerCase().replace(/\s+/g, '-'), null);

@@ -624,6 +624,9 @@
         restoreMainShell();
         setActiveTab('simulations');
         await ensureCatalog();
+        if (window.AppCatalog && AppCatalog.prepareSimulationsSidebar) {
+            await AppCatalog.prepareSimulationsSidebar(null);
+        }
         if (firstCategoryId) AppCatalog.showCategory(firstCategoryId, null);
     }
 
