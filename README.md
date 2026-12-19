@@ -8,7 +8,7 @@ An interactive science platform for HKDSE and secondary science: standalone HTML
 
 | 模式 | 說明 |
 |------|------|
-| **SPA 前端（推薦）** | **`app/`** — 暑期功課入口、模擬目錄、自學課程、學習筆記、工作紙、互動工具、科學文章、學習儀表板；經 **REST API** 讀取資料庫。 |
+| **SPA 前端（推薦）** | **`app/`** — 模擬目錄、自學課程、筆記、工作紙、閃卡、科學文章、科學教育網頁、讀音、口述解釋、學習儀表板、暑期功課（依選單可見性）；經 **REST API** 讀取資料庫。科學教育網頁讀 `science-edu/` 靜態檔。 |
 | **舊版入口** | `index.php` 302 轉址至 `app/`。 |
 | **靜態單頁** | 各子目錄 `.html` 可直接開啟；適合 GitHub Pages **單檔分享**（整站動態功能需 PHP）。 |
 | **選用轉址** | 根目錄 `index.html` 可經 `default_redirect_url.php` 讀取 `.env` 的 `DEFAULT_REDIRECT_URL` 並轉址。 |
@@ -24,11 +24,16 @@ An interactive science platform for HKDSE and secondary science: standalone HTML
 - **學習筆記**（含 PDF 匯出）、**工作紙**（Markdown + 嵌入模擬／影片／試題）、**試題庫**（MCQ、短答、長答、填充、是非）
 - **模擬程式**：側欄瀏覽、搜尋；課程流程先 **預覽頁** 再模態 iframe；PNG 截圖
 - **互動學習工具**（四選一 MCQ）、**科學文章**（Markdown + 理解題）
+- **閃卡**：`/app/flashcards` 翻卡複習與小測；可編入自學課程
+- **讀音**（`/app/pronunciation`）：聽科學詞語、錄音比對；聲音不保存，分數寫入 `pronunciation_attempts`
+- **口述解釋**（`/app/explain`）：以廣東話或普通話回答；錄音、轉寫與分數會保留
+- **科學教育網頁**（`/app/science`）：`science-edu/` 的 HTML 與 `nav.json`，不進資料庫
+- **科學助教**：登入後右下角提問；金鑰只在伺服器（`XAI_API_KEY`）。文字查詢失敗時可改問本機 LM Studio
 - **SDL 學習儀表板**（`/app/dashboard`）：學習時數、掌握度、適性推薦、每週目標
 - **課程班別**：教師／管理員建立課程（年級、科目）、邀請碼選課、QSIS 匯入、班別／班號／MOI；**僅管理員**可改班內學生與 MOI
 - **登入**：帳戶名與 QSIS 相同（如學號，**不用** `@qos.edu.hk`）；密碼以校本 **QSIS** 為準
 - **工作紙派發**：教師派發予班級、學生於 `/app/assignments` 完成提交、教師評分與回饋、試題自動計分
-- **管理後台**（SPA **`/app/admin`**，經 `/api/v1`）：使用者／角色、權限矩陣、各科內容 CRUD、暑期功課分析、課程編排、前台選單、審核佇列、帳戶模仿；`admin/`／`portal/` PHP 僅轉址
+- **管理後台**（SPA **`/app/admin`**，經 `/api/v1`）：使用者／角色、權限矩陣、各科內容 CRUD、閃卡、口述解釋題庫、科學教育網頁、暑期功課分析、課程編排、前台選單、審核佇列、Chatbot、模擬課題分類／截圖／找回、資料庫備份、帳戶模仿；`admin/`／`portal/` PHP 僅轉址
 - **帳戶選單**：SPA 與後台共用個人設定與登出
 - 模擬本體多為 **Vanilla JS**；少數使用 Three.js、Chart.js、MathJax、React standalone；SPA 篇章／題目支援 MathJax
 
@@ -54,10 +59,10 @@ science_sims/
 ├── includes/                 # 設定、DB、auth、內容 lib
 ├── admin/                    # 轉址殼 → /app/admin/…
 ├── portal/                   # 已下線：302 → SPA（見 portal/README.md）
-├── schema.sql                # 完整資料庫 schema（新環境一次匯入）
 ├── schema.sql                # 全新安裝完整結構
 ├── schema_upgrade_all.sql    # 既有庫單一增量升級
 ├── schema_drop_quiz_legacy.sql  # 可選：遷移後刪除舊 quiz 表
+├── science-edu/              # 科學教育網頁（nav.json、pages、images）
 ├── physics/, chem/, biology/, science/, astronomy/, …
 ├── .cursorrules              # Cursor AI 專案規則（摘要）
 ├── .cursor/rules/            # Cursor 細分規則（依檔案類型）
@@ -74,7 +79,7 @@ science_sims/
 
 1. 安裝 **PHP 8+**、**MariaDB**。
 2. 複製 **`.env.example`** 為 **`.env`**，填入 `DB_HOST`、`DB_NAME`、`DB_USER`、`DB_PASS` 等。
-3. 匯入 **`schema.sql`** 建立完整資料庫結構（見 [architecture.md](architecture.md)）。**既有庫升級**請匯入 **`schema_upgrade_all.sql`**（或 `composer install` 後 `php scripts/apply_schema.php`；`--status` 可查進度）。
+3. 匯入 **`schema.sql`** 建立完整資料庫結構（見 [architecture.md](architecture.md)）。新表也會在首次相關 API 時自動建立。**既有庫**仍可匯入 **`schema_upgrade_all.sql`**，或 `composer install` 後 `php scripts/apply_schema.php`（`--status` 可查進度）。
 4. 開發依賴：`composer install`；單元測試：`composer test`（CI 見 `.github/workflows/ci.yml`）。
 5. **SPA 建置**（推薦）：`cd app && npm install && npm run build`；`app/index.php` 會優先服務 `app/dist/`。未建置時退回 `index.legacy.html`。
 6. 將網站根目錄指到本專案，於瀏覽器開啟 **`/app/`**。後台入口：**`/app/admin`**（經 `/api/v1`）。
@@ -103,7 +108,9 @@ python3 -m http.server 8000
 
 ## 新增學習內容 | Adding learning content
 
-- **筆記、文章、影片、試題庫、模擬**：經 SPA **`/app/admin/…`**（`admin/`／`portal/` PHP 僅轉址），走 `draft` → `pending_review` → `published`。科目／單元：**`/app/admin/subjects`**。
+- **筆記、文章、影片、試題庫、閃卡、模擬**：經 SPA **`/app/admin/…`**（`admin/`／`portal/` PHP 僅轉址），走 `draft` → `pending_review` → `published`。科目／單元：**`/app/admin/subjects`**。
+- **科學教育網頁**：`/app/admin/science-edu`（寫入 `science-edu/`，不經資料庫）。
+- **讀音與口述解釋**：前台「學習」選單。解釋題庫在 `/app/admin/explanations`。需伺服器設定 `XAI_API_KEY`。
 - **工作紙**：`/app/admin/worksheets`；Markdown 內可嵌入模擬、影片、試題（語法見 **`rule.md`** §16）。
 - **自學課程編排**：`/app/admin/course-curriculum`（`topic_learning_items`）。
 - **課程班別**：`/app/admin/courses`；學生與 MOI、工作紙派發、暑期班級報表皆為課程子頁。
@@ -159,7 +166,7 @@ php scripts/apply_schema.php
 
 #### 學生
 
-開啟 `/app/` 或 `/app/summer-homework`（頂部導覽「暑期功課」），登入後只會看到**自己年級（中一／中二）**需完成的習作。習作內容語言依選課的**修讀語言（MOI）**（E＝英文、C＝中文），不受頂部中／EN 切換影響。篇章與題目支援 MathJax：`$...$`／`$$...$$`。
+開啟 `/app/summer-homework`（頂部導覽「暑期功課」須對該角色可見；預設四種身份皆隱藏，於 `/app/admin/nav-menu` 開啟）。登入後只會看到**自己年級（中一／中二）**需完成的習作。習作內容語言依選課的**修讀語言（MOI）**（E＝英文、C＝中文），不受頂部中／EN 切換影響。篇章與題目支援 MathJax：`$...$`／`$$...$$`。
 
 #### 教師／管理員
 
@@ -313,7 +320,7 @@ php scripts/apply_schema.php
 
 ---
 
-**最後更新 | Last updated**：2026-07-23
+**最後更新 | Last updated**：2026-12-18
 
 如有問題或建議，歡迎開 Issue 或 Pull Request。  
 Questions or suggestions: Issues / PRs welcome.

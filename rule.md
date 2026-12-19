@@ -588,11 +588,12 @@ declare(strict_types=1);
 ```
 
 **Rule 14.2**: Put reusable business logic in `includes/*_lib.php`; keep admin pages thin
-- API handlers in **`api/v1/handlers/`** call lib functions; register routes in **`api/v1/router.php`**
+- API handlers in **`api/v1/handlers/`** call lib functions; register routes in **`api/v1/build_router.php`**
 - Do not duplicate authorization checks—use existing `require_permission()`, `api_require_*` helpers
 
-**Rule 14.3**: Schema changes via **`schema.sql`** (canonical full schema for fresh installs)
-- Edit **`schema.sql`** and note changes in **`change_log.md`**
+**Rule 14.3**: Schema changes via runtime ensure plus **`schema.sql`**
+- New tables and columns: PHP `*_ensure_schema()` (`CREATE TABLE IF NOT EXISTS`) on first use. See `.cursor/skills/schema-auto-create/`
+- Also edit **`schema.sql`**, **`schema_upgrade_all.sql`**, and **`change_log.md`**
 - Re-importing **`schema.sql`** drops all tables — back up production data first
 - Do not use FOREIGN KEY constraints; maintain relations in application libs
 
@@ -616,7 +617,7 @@ declare(strict_types=1);
 - Dev: `cd app && npm run dev`; production: `cd app && npm run build` → `app/dist/`
 - Modules use `window.App*` globals (e.g. `router.js`, `api.js`) for interop
 - New routes: register in **`app.js`** via `AppRouter.register()`; add path matchers in **`router.js`** if needed
-- Top nav is grouped (Learn / Browse / Tasks); mobile uses bottom nav — keep `spa_nav_visibility` `item_key`s
+- Top nav is grouped (Learn / Browse / Tasks); mobile uses bottom nav — keep `spa_nav_visibility` `item_key`s (`flashcards`, `pronunciation`, `explain`, `summer`, and the older catalogue keys)
 
 **Rule 15.2**: All API calls go through **`api.js`** (`apiFetch`)
 - Include CSRF token on POST/PUT/DELETE
@@ -683,7 +684,7 @@ Module guide: **`README.md`**（§ 暑期功課）. Architecture pattern: **`arc
 - Admin analytics: SPA `/app/admin/summer-homework/{id}/analytics` via `sh_item_attempt_analytics()` (select % and wrong-option share %)
 
 **Rule 17.3**: Due dates
-- Optional `due_at` + `allow_late_submit` on items; late/on-time judged from **best** attempt time
+- Optional `due_at` + `allow_late_submit` on items; on-time / late is the **first passing** attempt’s `submitted_at` (not the best-score attempt)
 - Class matrix: SPA `/app/admin/courses/{id}/summer`
 
 **Rule 17.4**: Student content language follows MOI

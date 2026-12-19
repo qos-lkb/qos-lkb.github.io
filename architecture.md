@@ -8,7 +8,7 @@ The same codebase may be deployed as:
 
 | Mode | Entry | Purpose |
 |------|--------|---------|
-| **SPA frontend (recommended)** | `app/` | Catalogue, self-study courses, notes, worksheets, quizzes, articles, SDL dashboard, assignments, **summer homework** |
+| **SPA frontend (recommended)** | `app/` | Catalogue, self-study courses, notes, worksheets, quizzes, flashcards, articles, science pages, pronunciation, oral explanation, SDL dashboard, assignments, **summer homework**, science tutor |
 | **Legacy redirect** | `index.php` | 302 → `app/` |
 | **REST API** | `api/v1/` | JSON endpoints for catalogue, auth, CRUD, review, classes, worksheet assignments, summer homework |
 | **Optional redirect** | `index.html` | If `.env` sets validated `DEFAULT_REDIRECT_URL`, sync XHR then `location.replace` |
@@ -66,6 +66,17 @@ The same codebase may be deployed as:
 | `api_response.php`, `api_auth.php`, `api_rate_limit.php` | REST JSON helpers |
 | `user_admin.php` | Roles (`admin`, `teacher`, `student`), permissions matrix |
 | `data_dictionary_lib.php` | Table/column descriptions for `data_dictionary.md` |
+| `flashcard_sets_lib.php` | Flashcard sets, reviews, quiz attempts |
+| `tutor_lib.php` | Science tutor (xAI chat; tables auto-created) |
+| `pronunciation_lib.php` | Term pronunciation scoring (audio not stored) |
+| `explanation_lib.php` | Spoken explanations; subject/question bank |
+| `science_edu_lib.php` | Science pages on disk (`science-edu/`, no DB) |
+| `sim_html_agent_lib.php`, `sim_topic_classify_lib.php`, `sim_screenshot_lib.php`, `sim_recovery_classify_lib.php` | Simulation HTML assist, topic classify, screenshots, recovery |
+| `db_backup_lib.php` | Server-side SQL dumps under `backup/` |
+| `course_discussions_lib.php` | Class topic threads, replies, reactions |
+| `student_coursework_lib.php` | Class coursework KPIs, inbox, school overview |
+| `spa_nav_lib.php` | Front nav visibility and order |
+| `schema_runtime.php` | `CREATE TABLE IF NOT EXISTS` on first use |
 
 ---
 
@@ -82,7 +93,7 @@ mysql -u USER -p DB_NAME < schema.sql
 - **Seed data**: roles (`admin`, `teacher`, `student`), all permissions, default role grants, system user (`system@science-sims.internal`).
 - **Admin account**: create via SPA `/app/admin/users` after import (no bundled default password).
 - **Existing databases**: re-importing `schema.sql` **drops all tables** — back up first via SPA `/app/admin/db`.
-- **Incremental upgrades**: prefer **`php scripts/apply_schema.php`** or import **`schema_upgrade_all.sql`** (records `schema_migrations`). Check with `php scripts/apply_schema.php --status`.
+- **Incremental upgrades**: new tables and columns are created on first API use by PHP `*_ensure_schema()` (`includes/schema_runtime.php`). Keep **`schema.sql`** and **`schema_upgrade_all.sql`** in sync. `php scripts/apply_schema.php` (or importing the upgrade file) remains available; `--status` shows progress.
 
 | File | Purpose |
 |------|---------|
@@ -92,7 +103,7 @@ mysql -u USER -p DB_NAME < schema.sql
 
 ### Full API direction
 
-Learner SPA and admin UI are converging on **`/api/v1` only** (session + CSRF). Contract: [`docs/openapi.yaml`](docs/openapi.yaml). Gap list: [`docs/api_gaps.md`](docs/api_gaps.md)（核心／運維／暑期報表已補）. Routes registered in [`api/v1/build_router.php`](api/v1/build_router.php). Simulation HTML stays on disk (`simulations.html_path`); do not copy the body into the database. Path aliases: `scripts/sim_path_aliases.php`. New sims: [`templates/sim_skeleton.html`](templates/sim_skeleton.html) + checklist [`docs/sim_standards.md`](docs/sim_standards.md); lint with `php scripts/check_sim_standards.php`.
+Learner SPA and admin UI use **`/api/v1` only** (session + CSRF). `admin/` and `portal/` PHP files redirect into the SPA. Contract: [`docs/openapi.yaml`](docs/openapi.yaml). Gap list: [`docs/api_gaps.md`](docs/api_gaps.md)（後台主線已收斂為 API + SPA）. Routes registered in [`api/v1/build_router.php`](api/v1/build_router.php). Simulation HTML stays on disk (`simulations.html_path`); do not copy the body into the database. Path aliases: `scripts/sim_path_aliases.php`. New sims: [`templates/sim_skeleton.html`](templates/sim_skeleton.html) + checklist [`docs/sim_standards.md`](docs/sim_standards.md); lint with `php scripts/check_sim_standards.php`.
 
 ### Tables (summary)
 
@@ -100,12 +111,16 @@ Learner SPA and admin UI are converging on **`/api/v1` only** (session + CSRF). 
 |-------|--------|
 | Auth | `users`, `roles`, `permissions`, `user_roles`, `role_permissions`, `api_rate_limits` |
 | Catalogue | `subjects`, `topics`, `simulations`, `tags`, `simulation_tags` |
-| Content | `question_banks`, `qb_*`, `science_articles`, `article_*`, `learning_notes`, `worksheets`, `learning_videos`, `topic_learning_items`（`learning_tools`／`quiz_*` 已凍結，見 Phase 7） |
-| Question banks | `question_banks`, `qb_questions`, `qb_mcq_options`, `qb_question_parts`, `qb_fill_blanks`, `qb_question_media` |
+| Content | `question_banks`, `qb_*`, `science_articles`, `article_*`, `learning_notes`, `worksheets`, `learning_videos`, `topic_learning_items`, `flashcard_sets`, `flashcard_cards`, `flashcard_card_reviews`（`learning_tools`／`quiz_*` 已凍結，見 Phase 7） |
+| Question banks | `qb_questions`, `qb_mcq_options`, `qb_question_parts`, `qb_fill_blanks`, `qb_question_media` |
 | Classes & SDL | `classes` (incl. `form_level`, `course_subject`), `class_enrollments` (MOI), `student_profiles`, `learning_events`, `learning_attempts`, `learning_responses`, `topic_mastery`, `learning_goals`, `content_bookmarks` |
+| Discussions | `course_discussion_threads`, `course_discussion_posts`, `course_discussion_reactions` |
 | Assignments | `worksheet_assignments`, `worksheet_assignment_students`, `worksheet_submissions` |
 | Summer homework | `summer_homework_items` (+ `content_refs_json`), `summer_homework_media`, `summer_homework_questions` (+ `multi_select` / `match_mode`), options / blanks / attempts |
-| SPA settings | `spa_nav_visibility` |
+| Practice & tutor | `pronunciation_attempts`, `explanation_subjects`, `explanation_questions`, `explanation_attempts`, `tutor_conversations`, `tutor_messages`, `tutor_settings` |
+| SPA settings | `spa_nav_visibility`, `spa_nav_order` |
+| Ops | `admin_audit_log`, `schema_migrations` |
+| Disk, not DB | `science-edu/`（`nav.json`、`pages/`、`images/`） |
 
 ---
 
@@ -113,7 +128,7 @@ Learner SPA and admin UI are converging on **`/api/v1` only** (session + CSRF). 
 
 Front controller: [`api/index.php`](api/index.php). Session cookie auth (`SCI_SIM_SESSID`); mutating requests require `X-CSRF-Token`.
 
-Handlers live under [`api/v1/handlers/`](api/v1/handlers/); routing in [`api/v1/router.php`](api/v1/router.php).
+Handlers live under [`api/v1/handlers/`](api/v1/handlers/). [`api/v1/router.php`](api/v1/router.php) dispatches; the route table is [`api/v1/build_router.php`](api/v1/build_router.php).
 
 ### Public / catalogue
 
@@ -127,7 +142,11 @@ Handlers live under [`api/v1/handlers/`](api/v1/handlers/); routing in [`api/v1/
 | GET | `/learning-notes/{slug}`, `/worksheets/{slug}` | Notes / worksheets |
 | GET | `/learning-videos/{slug}` | Embedded video metadata |
 | GET | `/question-banks/{slug}` | Question bank (student view) |
+| GET | `/flashcard-sets`, `/flashcard-sets/{slug}` | Published flashcard sets |
+| POST | `/flashcard-sets/{slug}/reviews`, `/flashcard-sets/{slug}/attempts` | Spaced review and set quiz |
 | GET | `/subjects` | Subject list |
+| GET/POST | `/pronunciation`, `/pronunciation/attempts` | Term list; score a recording (not stored) |
+| GET/POST | `/explain`, `/explain/attempts` | Spoken-explanation prompts and attempts |
 
 Answer keys for quizzes: `GET …/{slug}/answers` on learning-tools, articles, question-banks (authenticated / role-gated as implemented).
 
@@ -156,6 +175,8 @@ Answer keys for quizzes: `GET …/{slug}/answers` on learning-tools, articles, q
 | POST | `/learning/goals` | Save weekly learning goal |
 | GET | `/learning/recommendations` | Adaptive recommendations |
 | GET | `/learning/adaptive-quiz` | Adaptive quiz for topic |
+| GET | `/learning/streak`, `/learning/badges`, `/learning/class-leaderboard` | Streak, badges, class leaderboard |
+| GET/POST | `/learning/bookmarks` | List or toggle content bookmarks |
 
 ### Student worksheet assignments
 
@@ -179,6 +200,10 @@ Answer keys for quizzes: `GET …/{slug}/answers` on learning-tools, articles, q
 | GET/POST | `/teacher/worksheet-assignments/{id}` | Assignment detail / update |
 | POST | `/teacher/worksheet-submissions/{id}/grade` | Grade submission + feedback |
 | GET | `/teacher/worksheets` | Worksheets available to teacher |
+| GET | `/teacher/inbox`, `/teacher/inbox/count` | Pending marks and overdue work |
+| GET | `/course-discussions` | Threads for a class topic |
+| POST | `/course-discussions/posts` | Student post (starts `pending`) |
+| POST | `/course-discussions/posts/{id}/reactions` | Toggle a reaction |
 
 ### Summer homework (S1 / S2)
 
@@ -194,6 +219,39 @@ Answer keys for quizzes: `GET …/{slug}/answers` on learning-tools, articles, q
 
 Handler: `api/v1/handlers/summer_homework.php`. Business logic: `includes/summer_homework_lib.php`.
 
+### Tutor, pronunciation, explanations
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/tutor/status` | Whether the tutor is enabled for this user |
+| GET/PUT | `/tutor/settings` | Chatbot on/off, model, system prompt (`user.manage`) |
+| GET/POST | `/tutor/conversations` | List or start a conversation |
+| POST | `/tutor/chat` | Stream a reply (server holds `XAI_API_KEY`) |
+| GET | `/admin/explanations` | Attempt review |
+| GET/POST | `/admin/explanations/bank`, `…/subjects`, `…/questions` | Explanation subject and question CRUD |
+
+Text chat uses xAI first. If the key is missing or the API fails, optional **LM Studio** (`LLM_FALLBACK`) answers. Speech transcription stays on xAI (`grok-voice-transcribe-2.0`).
+
+### Science pages and simulation ops
+
+Science education pages are **files** under `science-edu/` (`nav.json`, `pages/*.html`, `images/`). The SPA reads them at `/science` and `/science/{slug}` (DOMPurify). Editors use:
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET/PUT | `/admin/science-edu` | Read or replace `nav.json` |
+| POST | `/admin/science-edu/pages`, `/admin/science-edu/images` | Create a page; upload an image |
+| GET/PUT/DELETE | `/admin/science-edu/pages/{slug}` | Page HTML |
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET/POST | `/admin/simulations/html-agent` | Revise or draft simulation HTML (preview until save) |
+| GET/POST | `/admin/simulations/topic-classify` | Suggest topics for unclassified sims |
+| GET/POST | `/admin/simulations/screenshots` | Fill missing or refresh screenshots |
+| GET/POST | `/admin/simulations/export-html`, `/import-disk`, `/recovery` | Write HTML to disk, import disk files, recover lost rows |
+| GET/POST | `/admin/db/backups`, `POST /admin/db/backups/delete` | List, create, delete server dumps |
+| GET | `/admin/db/backups/{filename}` | Download a dump |
+| GET | `/admin/school-overview` | School coursework overview |
+
 ### Admin / contributor (RBAC)
 
 | Method | Path | Description |
@@ -202,6 +260,7 @@ Handler: `api/v1/handlers/summer_homework.php`. Business logic: `includes/summer
 | POST | `/admin/simulations/upload-html`, `/admin/simulations/upload-screenshot` | Simulation editor uploads |
 | GET/POST | `/admin/simulations/preview-html` | Editor sandbox preview (simulation CSP, not the SPA CSP) |
 | GET/POST/DELETE | `/admin/question-banks` | Question bank CRUD（canonical） |
+| GET/POST/DELETE | `/admin/flashcard-sets` | Flashcard set CRUD；cards at `/admin/flashcard-sets/{id}/cards` |
 | GET/POST/DELETE | `/admin/learning-tools` | **Frozen** — writes return 410（Phase 7） |
 | GET/POST/DELETE | `/admin/articles` | Article CRUD |
 | GET/POST/DELETE | `/admin/learning-notes` | Learning note CRUD |
@@ -233,16 +292,19 @@ Pending lists for contributors: `GET /{type}/pending` on learning-tools, article
 | `worksheet.js`, `assignments.js` | Worksheets; class assignment list & submit flow |
 | `summer-homework.js` | Summer homework list / item / submit (home hub by role when nav `summer` is visible) |
 | `dashboard.js`, `learning-tracker.js` | SDL dashboard; page-view / time tracking |
-| `quiz.js`, `article.js` | Interactive tools and science articles |
+| `quiz.js`, `article.js`, `flashcards.js` | Interactive tools, articles, flashcard review |
+| `pronunciation.js`, `explanation.js`, `audio-playback.js` | Term speech and spoken explanations |
+| `science-edu.js`, `science-tutor.js` | Science pages; corner tutor chat |
 | `markdown.js`, `content-embeds.js`, `inline-edit.js` | Markdown render (+ MathJax), embeds, inline editing |
 | `sidebar.js`, `modal-capture.js` | Layout, fullscreen, PNG capture |
 | `guest-home.js`, `login.js` | Guest landing hero; SPA login |
+| `app-loader.js`, `admin-loader.js` | Route-level lazy load of front and admin modules |
 
 ### Navigation IA
 
-- **Desktop**: header groups — 學習 (`courses`, `notes`, `worksheets`, `videos`, `flashcards`), 探索 (`simulations`, `articles`, `learning`), 作業 (`summer` when visible via `spa_nav_visibility`).
+- **Desktop**: header groups — 學習 (`courses`, `notes`, `worksheets`, `videos`, `flashcards`, `pronunciation`, `explain`), 探索 (`simulations`, `articles`, `learning`), 作業 (`summer` when visible via `spa_nav_visibility`). 學科網頁 (`/science`) is outside that matrix.
 - **Mobile**: bottom nav — 課程 / 模擬 / 筆記 / 更多; subject sidebar remains a drawer.
-- **Admin**: `#admin-sidebar` on `/admin/*` (dashboard / teaching / content / platform).
+- **Admin**: `#admin-sidebar` on `/admin/*` (dashboard / teaching / content / platform). Chatbot admin is `/admin/tutor`.
 
 ### Main routes
 
@@ -254,7 +316,10 @@ Pending lists for contributors: `GET /{type}/pending` on learning-tools, article
 | 工作紙 | `/worksheets`, `/worksheet/{slug}` |
 | 模擬程式 | `/simulations`（卡片直接開 modal）、`/simulation/{slug}`（說明）、`/simulations/contribute` |
 | 科學文章 | `/articles`, `/article/{slug}` |
+| 科學教育網頁 | `/science`, `/science/{slug}`（讀 `science-edu/` 靜態檔） |
 | 試題庫測驗 | `/learning-tools`, `/quiz/{slug}`（資料來自 question banks） |
+| 閃卡 | `/flashcards`, `/flashcards/{slug}` |
+| 讀音／口述解釋 | `/pronunciation`, `/explain` |
 | SDL 儀表板 | `/dashboard` |
 | 工作紙作業 | `/assignments`, `/worksheet/{slug}?assignment={id}` |
 
@@ -276,12 +341,12 @@ Simulations open in a **sandboxed iframe** via `/api/v1/simulations/{slug}/html`
 | `learning_notes` | Bilingual notes (Markdown) |
 | `worksheets` | Worksheet content (Markdown + embed blocks) |
 | `learning_videos` | Bilingual embed URLs (YouTube, Vimeo, …) |
+| `flashcard_sets`, `flashcard_cards` | Sets in the curriculum (`content_type = flashcard_set`) |
 | `topic_learning_items` | Mixed ordering per topic (self-study curriculum) |
-| `question_banks`, `qb_*` | Multi-type question banks |
 | `classes`, `class_enrollments` | Teacher courses; form level, subject, form class, class no, MOI |
 | `worksheet_assignments`, `worksheet_assignment_students`, `worksheet_submissions` | Class worksheet workflow |
 | `summer_homework_*` | S1/S2 summer assessments (see pattern below) |
-| `spa_nav_visibility` | Per-audience SPA top-nav visibility (`summer` defaults to hidden for all audiences; toggle in `/admin/nav-menu`) |
+| `spa_nav_visibility`, `spa_nav_order` | Per-audience visibility and order (`summer` defaults to hidden; keys include `flashcards`, `pronunciation`, `explain`) |
 
 ### Roles & permissions
 
@@ -290,6 +355,8 @@ Simulations open in a **sandboxed iframe** via `/api/v1/simulations/{slug}/html`
 - **Worksheets**: `worksheet.assign_own`, `worksheet.grade_own`, `worksheet.submit_own` (seeded in **`schema.sql`**).
 - **Classes**: `class.manage_own`, `class.manage_any` — **only admin** may edit class roster / MOI (`classes_can_edit_students()`).
 - **Summer homework**: `summer_homework.manage_own`, `summer_homework.manage_any`, `summer_homework.submit_own`. Teachers/admins with review access (`sh_can_review`) may view all items' answers and analytics; editing remains owner/`manage_any` only.
+- **Flashcards**: `flashcard_set.manage_own`, `flashcard_set.manage_any`.
+- **Spoken explanations**: `explanation.manage` (or `user.manage`) edits the bank; first explanation API call grants it to admin and teacher.
 
 ### Admin pages (representative)
 
@@ -300,11 +367,12 @@ Simulations open in a **sandboxed iframe** via `/api/v1/simulations/{slug}/html`
 | Home | `/admin` |
 | Users & roles | `/admin/users`、`/admin/permissions`（模仿走 REST） |
 | Catalogue | `/admin/subjects`、`/admin/simulations` |
-| Learning content | `/admin/learning-notes`、`/admin/worksheets`、`/admin/articles`、`/admin/question-banks`、`/admin/learning-videos` |
+| Learning content | `/admin/learning-notes`、`/admin/worksheets`、`/admin/articles`、`/admin/science-edu`、`/admin/question-banks`、`/admin/flashcard-sets`、`/admin/learning-videos`、`/admin/explanations` |
 | Summer homework | `/admin/summer-homework`（含 edit／view／analytics） |
 | Curriculum | `/admin/course-curriculum` |
-| Classes / courses | `/admin/courses`（含 students／report／worksheets／summer） |
-| Platform / ops | `/admin/nav-menu`、`/admin/review-queue`、`/admin/db`、`/admin/qsis-import`、`/admin/data-dictionary` |
+| Classes / courses | `/admin/courses`（含 students／report／worksheets／summer／discussions）、`/admin/inbox`、`/admin/school-overview` |
+| Simulations ops | `/admin/export-sim-html`、`/admin/import-disk-simulations`、`/admin/recover-simulations`、`/admin/classify-sim-topics`、`/admin/sim-screenshots` |
+| Platform / ops | `/admin/nav-menu`、`/admin/review-queue`、`/admin/tutor`、`/admin/db`、`/admin/qsis-import`、`/admin/data-dictionary` |
 
 - **`portal/`** — Deprecated；302 直連 SPA。
 - **`assets/js/`** — 仍含 `admin-api.js`、`user-menu.js` 等（PHP 殼或共用）；SPA 主要用 `ScienceApi`。
@@ -342,12 +410,14 @@ science_sims/
 ├── includes/              # PHP config, DB, auth, content libs
 ├── admin/                 # Redirect shells → /app/admin/…
 ├── portal/                # Deprecated redirects → SPA
-├── schema.sql             # Full database schema (canonical)
-├── schema.sql / schema_upgrade_all.sql / schema_drop_quiz_legacy.sql
+├── schema.sql             # Full database schema (fresh install)
+├── schema_upgrade_all.sql # Idempotent upgrade for existing DBs
+├── schema_drop_quiz_legacy.sql
 │
 ├── physics/               # HKDSE-style units (01, 02, …, e01–e03)
 ├── chem/ / chemistry/
 ├── biology/, science/, astronomy/, …
+├── science-edu/           # Science pages: nav.json, pages/, images/ (not in MariaDB)
 ├── dev/                   # Planning notes (e.g. plan.md)
 │
 ├── .cursorrules           # Cursor AI project rules (summary)
@@ -370,7 +440,7 @@ Self-contained pages, CDN scripts, optional inline JS. No bundler required. Suit
 - Client fetches **`GET /api/v1/catalog`** and type-specific list endpoints.
 - **Course mode** merges notes, sims, worksheets, articles, tools, and videos via `topic_learning_items`.
 - **Preview page** for simulations in course flow before opening the modal iframe.
-- **Home (`/`)** is a role hub: students → summer homework for their form; teachers/admins → teaching courses → class summer-homework report.
+- **Home (`/`)** follows `spa_nav_visibility`. When `summer` is visible for that audience, students see their form’s homework and teachers/admins see teaching courses. When it is hidden, `/` and summer routes go to another visible tab. `summer` defaults to hidden for guest, student, teacher, and admin.
 
 ### 3. Worksheet embed blocks
 
@@ -413,7 +483,15 @@ Session-based login; admin routes and API mutations check RBAC capabilities. Adm
 
 `AppRouter.t(zh, en)`, `data-zh` / `data-en` on simulations; language persisted in `localStorage`. User display names: `name_zh` / `name_en`. Videos: separate `embed_url_zh` / `embed_url_en`. Summer homework **body language for students** follows MOI (see pattern 4).
 
-### 7. Security notes
+### 7. Practice, tutor, and science pages
+
+- **Flashcards** (`/flashcards`): published sets; flip review plus a short quiz. Curriculum rows use `topic_learning_items.content_type = flashcard_set`.
+- **Pronunciation** (`/pronunciation`): the student hears a science term, records once, and xAI transcribes it. The recording is discarded. Score and transcript go to `pronunciation_attempts` (20 scores / 10 minutes / user).
+- **Spoken explanation** (`/explain`): Cantonese or Mandarin answers. Audio, score, transcript, and comment are kept (`explanation_attempts`, files under `uploads/explanations/`). 70 or above means the main idea is correct. Prompts live in `explanation_subjects` / `explanation_questions` (10 scored / 10 minutes / user).
+- **Tutor**: logged-in corner chat. The server streams Grok; history is `tutor_conversations` / `tutor_messages`. `/admin/tutor` sets the switch, model, and system prompt.
+- **Science pages**: authored HTML in `science-edu/`, listed from `nav.json`, shown at `/science`. Editing is `/admin/science-edu`.
+
+### 8. Security notes
 
 - **Apache `.htaccess` (LAMPP / PHP host)**:
   - **Root** denies dotfiles (`.env`, `.gitignore`, `.git`, …), sensitive types (`*.sql`, `composer.*`, `*.md`/`*.yml`/`*.yaml`, `phpunit.xml`, `*.lock`, `*.code-workspace`, backups), and narrows static Allow to `html|php|css|js|images|fonts`. Uses Apache 2.4 `Require` with 2.2 fallback.
@@ -462,6 +540,9 @@ Session-based login; admin routes and API mutations check RBAC capabilities. Adm
 | `REDIRECT_URL_WHITELIST` | Comma-separated allowed redirect hosts |
 | `CORS_ALLOWED_ORIGINS` | Optional cross-origin API access |
 | `SESSION_COOKIE_SECURE` | Set on HTTPS production |
+| `XAI_API_KEY`, `XAI_MODEL`, `XAI_REASONING_EFFORT` | Tutor, HTML assist, topic classify, pronunciation, explanations |
+| `LLM_PROVIDER`, `LLM_FALLBACK` | Text chat defaults to `xai`; `lmstudio` is the backup |
+| `LMSTUDIO_HOST`, `LMSTUDIO_PORT`, `LMSTUDIO_MODEL`, `LMSTUDIO_API_KEY` | Local LM Studio fallback |
 
 ---
 
@@ -470,7 +551,7 @@ Session-based login; admin routes and API mutations check RBAC capabilities. Adm
 - Follow **`rule.md`** for naming, HTML skeleton, PHP/SPA conventions, and worksheet embed syntax.
 - New simulations: add HTML under the correct subject folder; register via **SPA `/app/admin/simulations`**.
 - Learning content: use **SPA `/app/admin/…`** editors (`admin/`／`portal/` redirect shells); SPA reads published items via **`/api/v1/`**. Subjects: SPA `/app/admin/subjects`.
-- Schema changes: edit **`schema.sql`** and document in **`change_log.md`**; for existing DBs update **`schema_upgrade_all.sql`**.
+- Schema changes: add `*_ensure_schema()` so the first API call creates missing tables/columns; also edit **`schema.sql`**, **`schema_upgrade_all.sql`**, and **`change_log.md`**.
 - Document significant changes in **`change_log.md`**; summer-homework module notes in **`README.md`**.
 - Prefer **small, focused diffs**; match existing style in each directory.
 - Cursor AI: see **`.cursorrules`** and **`.cursor/rules/`**.
@@ -490,5 +571,5 @@ Session-based login; admin routes and API mutations check RBAC capabilities. Adm
 
 ---
 
-**Last updated**: 2026-07-23  
+**Last updated**: 2026-12-18  
 **Maintainer**: Mr. Bryan Leung (see README)
